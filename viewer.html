@@ -72,7 +72,12 @@
      ④ 高亮重打（P1 §4.2 H2，t6 review-modules §4 低级项闭环）：renderTree/刷新操作钮 渲染
         收尾调 BpvNav?.state?.()?.session → BpvNav?.highlight?.(会话)——树重画后当前会话砖
         高亮不丢；防御式可选链，nav 模块缺席（404/未合并）整链 no-op。
-     index.js 本轮未动（仍 v22）；client.js v23（收 open-session postMessage 转调宿主导航）。 -->
+     v26.1（12-21 writer，t18 修复=t12 ③主题跟随根因）：令牌镜像源 documentElement→body——
+     DSW 的 --dsw-alias-* 全部定义在 body（design-platform.css:175-177/:331-332），镜像读
+     documentElement 恒空 → --at-* 全落深色回退（浅色穿帮，t12 R27 回退值逐字节吻合实锤）；
+     改读 body 后镜像非空，深浅双套 --at-* 随主题真正生效。顺修 t16-L1：文件头三件套版本
+     口径陈旧（index.js 实为 v23=mod/ops2 静态路由、client.js 实为 v24=mod/nav 宿主导航）。
+     本轮仅动 viewer.html（index/client 一行未动）。 -->
 <html lang="zh">
 <head>
 <meta charset="utf-8">
@@ -356,7 +361,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     '--dsw-alias-state-warn-primary', '--dsw-alias-state-error-primary'];
   function 镜像令牌() {
     try {
-      var host = getComputedStyle(parent.document.documentElement);
+      var host = getComputedStyle(parent.document.body); /* v26.1（t18/t12 ③）：DSW 的 --dsw-alias-* 定义在 body（design-platform.css:175-177），读 documentElement 恒空 */
       for (var i = 0; i < 镜像名单.length; i++) {
         var value = host.getPropertyValue(镜像名单[i]).trim();
         if (value) document.documentElement.style.setProperty(镜像名单[i], value);
