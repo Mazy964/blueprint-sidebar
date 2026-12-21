@@ -113,3 +113,20 @@
 | LOW-4 | install.ps1 措辞 + 父目录 | install.ps1:43 措辞改为「移到备份名（Rename-Item，可改回）」；:47-48 `Split-Path $nm -Parent` + `Test-Path`/`New-Item` 确保 node_modules 父目录存在后再建 junction |
 
 验证：`install.ps1` PowerShell Parser 0 错误；viewer.html 两段内联脚本 `node --check` 均 exit 0（无语法回归）；改动仅 viewer.html / install.ps1 / CHANGELOG（`git show e9943d7` 确认，index.js/client.js 未动）。
+
+---
+
+## 追加：v32 排布/排台树 状态词修复复审（t23，reviewer-ds，2026-12-21）
+
+复核 commit `854e0dc`，结论 **PASS（4/4 正确、无回归）**。队长实测（重启后 等 N0 / 待确认 / 等你指令 / 方案里确认后才建 全出现）与源码链一致。
+
+| # | 审查点 | 验证 |
+|---|--------|------|
+| ① | index.js 手术 `window.__BpView = { 台树, 排台树 }` | 锚点 `function 连线分组(nodes, 线们) {`（index.js:118）唯一性校验保留（:120-122 首现+无二现）；`排台树` 是 canvas client.js:2069 顶层 function 声明（非 const/let），同模块作用域函数提升，插入点（:1810 连线分组）在其文本之前也能运行时引用——与既有 v23 暴露 台树 同机制；`body.replace` 只改内存副本，源文件不落盘（硬约束③） |
+| ② | viewer 排布 对齐官方 canvas:7704-7710 | viewer 传 `排布(vis,尺)→__BpView.排台树(vis,尺,undefined,currentTree.连线们)`（viewer.html:477-485）；官方 `排台树(vis,尺,current.图纸规格,current.presented?.连线们)`（client.js:7709）。规格=undefined → 默认 台树规格（client.js:2069 签名默认值）；`currentTree` 即 台树 输出（含 `连线们`，client.js:1805），与官方 `presented?.连线们` 等价 |
+| ③ | 排台树 缺席/抛错 → undefined 退回自动排版 | viewer 排布 try/catch，`__BpView.排台树` 非函数或抛错均 `return undefined`（viewer.html:481-484）。MirrorRender client.js:569 `排布 && 排布(...)` → 宿主=undefined → :570 `Array.isArray(undefined?.框们)`=false → :572 自动 `place(r)`。与「不传 排布」行为完全一致，无退化风险 |
+| ④ | 无回归 | 改动仅 index.js（手术串+注释）与 viewer.html（新增 排布 opt + 注释）；其它 MirrorRender opts 未动（diff 只在 onGlobalModel 后追加 排布）；无新增定时器/连接/架构层 |
+
+机制闭环：`排布` 返回 `排台树` 的 `主`（含 `框们` 数组，client.js:2090 合并树框 / :2067 注释「框们: []」）→ client.js:570 `是台树 = Array.isArray(宿主?.框们)` 为 true → client.js:860 `用状态标 = 是台树 && 是树卡(n)` 恢复状态词（等 N0/待确认…）渲染。
+
+验证：index.js 与 viewer.html 两段内联脚本 `node --check` 均 exit 0；无语法回归。
