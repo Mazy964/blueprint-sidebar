@@ -63,3 +63,11 @@
 
 - 错误字面量在 `blueprint-studio/viewer/英文.json:6`（「请选择思考强度」）等 i18n 亦出现，指向同一闸门。
 - 现场 DB（测试项目/系统文档/信息.db）：项目信息 5 行（版本/连线已迁移/编号到/节点已读关系×2）无 模型；节点 4 行无模型列（模型存 项目信息）。
+
+## P0 实现与实测（12-21，v27，commit cb3cb7c）
+
+- viewer.html 加节点表单加「模型」「思考强度」下拉（目录 POST /studio/api/rpc llm.models）。
+- 实测：选 DeepSeek-V4.1-Flash → 思考强度自动 High → 起名「档位测试」→ 已加节点：N4 档位测试。
+- db 确认：项目信息 节点模型:N4 = {"provider":"deepseek-official","model":"deepseek-flash","reasoningEffort":"high"}。
+- 对节点说 N4 → 宿主切到 N4 会话 → 「请只回复两个字：收到」→ 模型回「收到」→ 已完成，用时 2 秒 → **缩略上砖**（db 缩略=收到，画布 N4 砖显示「收到」）。
+- 独立复审：待成员限额恢复后补（v27 为队长直写）。
