@@ -1,3 +1,8 @@
+## v32 — 等节点盲验发现：状态词没渲染（2026-12-21）
+- 根因：MirrorRender 没传 排布 → 是台树=false → 用状态标=false → 状态词（等 N0/待确认…）不画。
+- 修：index.js 手术暴露 排台树；viewer 传 排布=排台树(vis,尺,undefined,连线们)（官方 canvas:7704-7710 同款）。
+- 重启后实测：等 N0 / 待确认 / 等你指令 / 方案里的确认后才建 全渲出。docs/blueprint-b2lite-verify-m3b.md
+
 ## v31 — 复审 LOW 修复（2026-12-21）
 - LOW-1：默认档 high→defaultEffort（官方 起始档 口径，v27/v28 同）；LOW-2：「跟项目（清空）」选项移出目录异步块（读失败也可清）；LOW-3：v28 无默认档留占位必须显式选（不再静默取首档）；LOW-4：install.ps1 措辞 + 确保 node_modules 父目录。
 - 复审报告 docs/blueprint-b2lite-review-v27-v30.md（reviewer-ds，PASS）。
