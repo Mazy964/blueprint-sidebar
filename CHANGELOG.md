@@ -1,3 +1,7 @@
+## v31 — 复审 LOW 修复（2026-12-21）
+- LOW-1：默认档 high→defaultEffort（官方 起始档 口径，v27/v28 同）；LOW-2：「跟项目（清空）」选项移出目录异步块（读失败也可清）；LOW-3：v28 无默认档留占位必须显式选（不再静默取首档）；LOW-4：install.ps1 措辞 + 确保 node_modules 父目录。
+- 复审报告 docs/blueprint-b2lite-review-v27-v30.md（reviewer-ds，PASS）。
+
 ## M4 工程化（2026-12-21）
 - install.ps1：复制文件 + 建 junction + 检查 profile 配置（不跑 pnpm）。
 - LICENSE（MIT）。

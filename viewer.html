@@ -87,7 +87,10 @@
      v29（12-21 队长，M3-A）：加节点表单补 类型（普通/专家）与 大师（自定义节点，GET ?加节点=1 的大师们）；
      提交带 类型/大师（平台入口:744 开节点 类型:要.类型||'普通' 专家:要.大师）。专家必须挑大师。
      v30（12-21 队长，M3-B）：顶栏「收件箱」→ 只读面板，列树上的 收件们（待你：答/定/看，新名册:141）
-     与 总管（:143）。树里本来就有这些字段，零新请求。 -->
+     与 总管（:143）。树里本来就有这些字段，零新请求。
+     v31（12-21 复审 LOW 修复，reviewer-ds t21 4 条 LOW）：LOW-1 默认档 high→default（官方 起始档 口径）；
+     LOW-2 「跟项目（清空）」选项移出目录异步块（读失败也有清空通道）；LOW-3 v28 无默认档留占位不再静默取
+     首档（与 v27 显式选同口径）。 -->
 <html lang="zh">
 <head>
 <meta charset="utf-8">
@@ -837,8 +840,8 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       for (var i = 0; i < 档们.length; i++) { var o = document.createElement('option'); o.value = 档们[i].id; o.textContent = 档们[i].name || 档们[i].id; if (档们[i].description) o.title = 档们[i].description; effortSel.appendChild(o); }
       var 默 = '';
       if (优先) for (var a = 0; a < 档们.length; a++) if (档们[a].id === 优先) 默 = 优先;
+      if (!默) for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; } /* v31 LOW-1：官方 起始档 high 优先（加节点.js:158-159） */
       if (!默 && m.reasoning && m.reasoning.defaultEffort) 默 = m.reasoning.defaultEffort;
-      if (!默) for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; }
       effortSel.value = 默;
     }
     modelSel.addEventListener('change', function () { 填档位(''); });
@@ -1543,6 +1546,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     var modelSel = document.createElement('select'); modelSel.className = 'bpv-select';
     modelSel.title = '节点自己的模型（llm.models 目录）';
     var 空选 = document.createElement('option'); 空选.value = ''; 空选.textContent = '请选择模型…'; modelSel.appendChild(空选);
+    var 清 = document.createElement('option'); 清.value = '__clear'; 清.textContent = '跟项目（清空节点模型）'; modelSel.appendChild(清); /* v31 LOW-2：清空通道不依赖目录读成功 */
     模型label.appendChild(modelSel);
     card.appendChild(模型label);
     var 档label = document.createElement('label'); 档label.className = 'bpv-label';
@@ -1567,11 +1571,12 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       var 档们 = (m.reasoning && m.reasoning.efforts) || [];
       if (!档们.length) { var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '该模型无思考档位'; effortSel.appendChild(o0); effortSel.disabled = true; return; }
       effortSel.disabled = false;
+      var ph = document.createElement('option'); ph.value = ''; ph.textContent = '请选择思考强度'; effortSel.appendChild(ph);
       for (var i = 0; i < 档们.length; i++) { var o = document.createElement('option'); o.value = 档们[i].id; o.textContent = 档们[i].name || 档们[i].id; effortSel.appendChild(o); }
-      var 默 = (m.reasoning && m.reasoning.defaultEffort) || '';
-      if (!默) for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; }
-      effortSel.value = 默;
-      if (!默) effortSel.value = 档们[0].id; /* 必须显式有值：有档位就得选一档 */
+      var 默 = '';
+      for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; } /* v31 LOW-1/LOW-3：与 v27 同口径（high 优先） */
+      if (!默 && m.reasoning && m.reasoning.defaultEffort) 默 = m.reasoning.defaultEffort;
+      effortSel.value = 默; /* 无 high 无默认 → 留空占位，必须显式选（不再静默取首档） */
     };
     modelSel.addEventListener('change', 填档位);
     void (async function () {
@@ -1590,8 +1595,6 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
         }
         modelSel.appendChild(og);
       }
-      var 清 = document.createElement('option'); 清.value = '__clear'; 清.textContent = '跟项目（清空节点模型）';
-      modelSel.appendChild(清);
     })();
     var foot = document.createElement('div'); foot.className = 'bpv-foot';
     var 取消 = document.createElement('button'); 取消.type = 'button'; 取消.className = 'bpv-btn';

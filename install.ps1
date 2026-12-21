@@ -40,10 +40,12 @@ if (Test-Path $nm) {
     Remove-Item $nm -Force
   } else {
     $bak = "$nm.bak-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
-    if (-not $Force) { Write-Host "  node_modules\$name 是实体目录（pnpm 物化的拷贝）→ 备份为 $bak" }
+    if (-not $Force) { Write-Host "  node_modules\$name 是实体目录（pnpm 物化的拷贝）→ 移到备份名 $bak（Rename-Item，可改回）" }
     Rename-Item $nm $bak
   }
 }
+$nmParent = Split-Path $nm -Parent
+if (-not (Test-Path $nmParent)) { New-Item -ItemType Directory -Force -Path $nmParent | Out-Null }
 New-Item -ItemType Junction -Path $nm -Target $dest | Out-Null
 Write-Host "[2/3] junction 已建: $nm -> $dest"
 
