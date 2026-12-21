@@ -98,3 +98,18 @@
 ## 结论
 
 可部署。全部审查点通过，无 blocker/高/中；LOW 4 条供后续顺修（不要求本次返工）。
+
+---
+
+## 追加：v31 LOW 修复复审（t22，reviewer-ds，2026-12-21）
+
+复核 commit `e9943d7` 四处 LOW 修复，结论 **PASS（4/4 正确、无回归）**。
+
+| # | 修复 | 验证 |
+|---|------|------|
+| LOW-1 | 默认档 high→defaultEffort 顺序 | viewer.html:840-841（v27 填档位）与 :1576-1579（v28 填档位）均改为 high 优先、defaultEffort 次之，对齐官方 起始档（加节点.js:158-159 `high→defaultEffort→''`）。v27 保留 优先（失败重开预填）最高优先，正确 |
+| LOW-2 | `__clear` 选项移出目录异步块 | viewer.html:1549 现在同步 append，async 块内删除（:1595 后无 清）；目录读取失败时「跟项目（清空）」仍可选中 → 提交 模型:null 清空通道恢复 |
+| LOW-3 | v28 无默认档留空显式选 | viewer.html:1574 加「请选择思考强度」占位（value=''）；:1579 无 high 无默认留空；提交闸门 `档们.length && !档`（:1624）拦下空档，不再静默取首档，与 v27 同口径 |
+| LOW-4 | install.ps1 措辞 + 父目录 | install.ps1:43 措辞改为「移到备份名（Rename-Item，可改回）」；:47-48 `Split-Path $nm -Parent` + `Test-Path`/`New-Item` 确保 node_modules 父目录存在后再建 junction |
+
+验证：`install.ps1` PowerShell Parser 0 错误；viewer.html 两段内联脚本 `node --check` 均 exit 0（无语法回归）；改动仅 viewer.html / install.ps1 / CHANGELOG（`git show e9943d7` 确认，index.js/client.js 未动）。
