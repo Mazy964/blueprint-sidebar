@@ -1,4 +1,4 @@
-/* Blueprint viewer 页内模块·O 子树折叠（p5/collapse v1，2026-12-21 writer-ds2 t75；p5/collapse2 t87 修，2026-12-22）。
+/* Blueprint viewer 页内模块·O 子树折叠（p5/collapse v1，2026-12-21 writer-ds2 t75；p5/collapse2 t87 修；p5/collapse3 t90 修2，2026-12-22）。
    契约 = docs/p5-collapse-design.md（t71 设计）。**薄模块**：折叠把手 .nknot ▸/▾、折起 Set、
    剪枝（折起节点照画、整枝不进 vis）、localStorage 记忆、SSE 重渲染后保持——全部由 MirrorRender
    内置（canvas client.js:180 / :192 / :194 / :474-476 / :507-511 / :977-994）；viewer.html 只做
@@ -6,7 +6,10 @@
    P4·O 修（t87）：台树 一律 children:[]、roots=全部卡（canvas:1737/:1788-1791）→ MirrorRender 的
    真孩子 永远空、.nknot 不出现（折叠失效）。本模块在初始化时包一层 window.__BpView.台树（viewer
    renderTree:515 每次现读它）：按 canvas 层次(nodes) 同口径（上一层 + 先后）补 children，roots=台树.根们
-   → 折叠把手出现、整枝可折；每次 SSE 重渲染都经过包。不改 canvas / viewer。除此之外本模块不碰 DOM、
+   → 折叠把手出现、整枝可折；每次 SSE 重渲染都经过包。不改 canvas / viewer。
+   P4·O 修2（t90）：children 非空会唤醒 mirror 旧的 kidsOf 父子连线循环（canvas:1095-1099），与 宿主
+   排台树 的直角树线（data-canvas-wire）同边重线 → 注入 style#bpv-collapse-style 隐藏 #wires 直接子 path
+   里 非 data-canvas-wire / data-keep / data-cross 的（只命中那条旧 bez 曲线）。除此之外不碰 DOM、
    不重排、不另写折叠逻辑。
    只暴露 window.BpvCollapse（读写与 viewer.html / MirrorRender 逐字相同的 localStorage 键
    blueprint.fold|<项目>，canvas:474）：
@@ -130,6 +133,29 @@
       return true;
     }
 
+    /* ── P4·O 修2（t90，2026-12-22）：折叠后重线 → 隐藏 MirrorRender 旧 kidsOf 残余曲线 ──
+       children 非空后，mirror 的旧 kidsOf 循环（canvas:1077-1099）会为每条父子边再画一条 bez 的
+       <path data-from data-to fill=none stroke=...>（无 data-canvas-wire）；宿主 排台树 的直角树线
+       （canvas:1116-1132）已带 data-canvas-wire，同一条边成了两条。只隐藏 #wires 直接子 path 里
+       既非 data-canvas-wire、也非 data-keep、也非 data-cross 的（宿主线/区框/选线全保留）。
+       审计（canvas client.js 2.0.10 + 本 viewer）：#wires 里的 path 来源 = 宿主线 :1130(data-canvas-wire)
+       / 旧 bez 仅在 kids 循环 :1095-1099（bez :1064 无 data-canvas-wire）/ goalL :1082（宿主时 :1029
+       continue 不建 ngbrick → 无）/ previous :1092（台树.js 不产 previous → 无）/ 画选线 :1264-1266
+       (data-cross；viewer 没传 选中线 → 当前不产)；区框是 rect/text(data-keep)。→ 只命中 kidsOf 旧曲线。 */
+    var 重线屏蔽 = '#wires > path:not([data-canvas-wire]):not([data-keep]):not([data-cross]) { display: none !important; }';
+    function 注折叠样式() {
+      try {
+        if (typeof document.getElementById !== 'function') return;
+        if (document.getElementById('bpv-collapse-style')) return; /* 幂等 */
+        if (typeof document.createElement !== 'function') return;
+        var 样式 = document.createElement('style');
+        样式.id = 'bpv-collapse-style';
+        样式.textContent = 重线屏蔽;
+        (document.head || document.documentElement).appendChild(样式);
+      } catch (e) { }
+    }
+
+    try { 注折叠样式(); } catch (e) { }
     try { 装台树(); } catch (e) { }
   } catch (error) {
     try { console.warn('[bpv-collapse] 初始化失败：', (error && error.message) || error); } catch (e) { }
