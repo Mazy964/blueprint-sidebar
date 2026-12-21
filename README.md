@@ -94,6 +94,10 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
 - `docs/` —— 开发全档案：架构评审、审计、取证、审查、验证操作卡（见 docs/README.md 索引）
 - `CHANGELOG.md` —— 版本时间线（v19 → v31）
 
+## ⚠ 与上游 Blueprint 2.0 的功能对齐
+
+**没有对齐**：本插件的里程碑（M1-M3）只覆盖「图纸渲染 + 节点操作 + 基础对话」子集。逐项拆解见 [docs/blueprint-feature-parity.md](docs/blueprint-feature-parity.md)（P0 缺口：问题问卷 / 方案审核 / 拖节点 / 加号体系+外置节点 / 收件箱原位 / 首页 / 文件廊）。
+
 ## 状态 / 路线图
 
 - [x] 右栏入口/标签/崩溃隔离
