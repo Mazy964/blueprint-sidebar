@@ -1,0 +1,162 @@
+// Blueprint 侧栏入口 —— 服务端（B2-lite 加固版 v22）。
+// 挂 /blueprint-view 前缀路由：
+//   /             → viewer.html（桩加载 canvas 包驱动 MirrorRender 的只读画布页）
+//   /canvas.js    → canvas 包 client.js 的服务副本（一行手术：把闭包里的 台树 暴露到 window.__BpView）
+//   /api/projects → 扫描 Blueprint 项目存储 roots 列出项目（?fresh=1 绕读缓存）
+// 数据接口照用 blueprint-studio 已挂的 /studio/api/*（同源带鉴权）。
+// v19 加固（对照 blueprint-b2lite-audit.md；架构基线 blueprint-b2lite-mandate.md，逻辑链不动）：
+//   A1 canvas 包解析挪进请求路径：失败不缓存、装好后自动恢复（成功仍缓存，省掉每请求 require.resolve）
+//   A2 项目扫描改 fs/promises 全异步 + 短 TTL 缓存：不再阻塞本 server 上承载的 SSE 长连接
+//   A3 项目存储读取失败回 { ok:false, message }（对齐 studio 语义）并写宿主日志
+//   A4 404/500 响应补 Cache-Control:no-store；500 同时落宿主日志
+//   A6 删除 junction 场景下会指向错误目录的 URL 回退，解析失败显式报错（createRequire 主路径不变）
+//   A7 路由匹配不再 decodeURIComponent（已知路由全 ASCII，杜绝 %2F 解码成段混淆）
+// v20/v21（12-21 队长热修）：/api/projects 增 ?fresh=1（绕读缓存、成功仍写回刷新时间戳、错误不缓存）；
+//   hasDb 探测改 join(path,'系统文档','信息.db')（与 studio 文档夹名/名册文件名口径一致）。
+// v22（12-21 writer，对照 blueprint-b2lite-review-1221.md）：逻辑零改动——viewer 恒带 fresh
+//   消费该参数（F1 接线）；TTL 缓存保留：读路径暂无调用方，但 fresh 写回仍刷新它，
+//   单对象有界无害，为将来非 fresh 消费者留门（review §8 二选一取『保留』，已报队长）。
+// 架构红线（保持不动）：prefix 挂载方式、手术锚点唯一性校验、canvas 包本体只读
+//   （手术只发生在内存副本、永不落盘）、bundleCache 生命周期=插件生命周期
+//   （canvas 包升级后重启 DSH 生效——设计取舍而非 bug，见审计 A5 注记）。
+import { readFile, readdir, stat } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+export const name = 'blueprint-sidebar-entry'
+export const inject = ['webServer']
+
+const require = createRequire(import.meta.url)
+
+// A1：解析成功才缓存；失败不写缓存，下个请求自动重试（canvas 包装好后无需重载插件）。
+let canvasClientCache = null
+// 手术后的内存副本：插件生命周期内常驻（见文件头『架构红线』注记）。
+let bundleCache = null
+
+function resolveCanvasClient() {
+  if (canvasClientCache) return canvasClientCache
+  try {
+    canvasClientCache = require.resolve('@wbohui123/blueprint-canvas/client')
+    return canvasClientCache
+  } catch {
+    // A6：不再做 ../../node_modules URL 回退——junction 加载路径下它会落到错误目录；
+    // 主路径（createRequire 从真实路径或 junction 路径向上都能命中 desktop/node_modules）已实测可用。
+    throw new Error('找不到 @wbohui123/blueprint-canvas/client.js（插件未安装或安装未完成；装好后自动恢复，无需重载插件）')
+  }
+}
+
+function log(logger, message) {
+  try { if (logger && typeof logger.warn === 'function') logger.warn('blueprint-view: ' + message) } catch { }
+}
+
+function json(res, value) {
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end(JSON.stringify(value))
+}
+
+function plain(res, code, message) {
+  res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end(message)
+}
+
+// A2：项目列表全异步 + 8s TTL 缓存（成功才缓存；失败下个请求立即重试）。
+const PROJECTS_TTL_MS = 8000
+let projectsCache = null // { at, value }
+
+/** 项目列表：读 项目存储.json 的 roots，扫各 root 下的目录。 */
+async function projectList(logger, { fresh = false } = {}) {
+  if (!fresh && projectsCache && Date.now() - projectsCache.at < PROJECTS_TTL_MS) return projectsCache.value
+  const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+  const store = join(home, 'blueprint', '项目存储.json')
+  let roots = []
+  let problem = null
+  try {
+    const value = JSON.parse(await readFile(store, 'utf8'))
+    roots = Array.isArray(value.roots) ? value.roots : []
+  } catch (error) {
+    // A3：坏存储不再静默当空列表——回 ok:false + 原因，让 UI 能区分『空』与『错』
+    problem = '项目存储.json 读取失败：' + ((error && error.message) || String(error))
+    log(logger, problem)
+  }
+  // 逐 root 并行扫描；Promise.all 保 root 顺序，flat 展平后与同步版输出顺序一致。
+  const perRoot = await Promise.all(
+    (roots || []).filter(root => root && typeof root === 'string').map(async root => {
+      const found = []
+      try {
+        const entries = await readdir(root, { withFileTypes: true })
+        for (const entry of entries) {
+          if (!entry.isDirectory()) continue
+          const path = join(root, entry.name)
+          let hasDb = false
+          try { await stat(join(path, '系统文档', '信息.db')); hasDb = true } catch { }
+          found.push({ name: entry.name, path, hasDb })
+        }
+      } catch { /* 单个 root 不可读：跳过该 root，不影响其余 root */ }
+      return found
+    }))
+  if (problem) return { ok: false, message: problem, roots, projects: [] }
+  const value = { ok: true, roots, projects: perRoot.flat() }
+  projectsCache = { at: Date.now(), value }
+  return value
+}
+
+export function apply(ctx) {
+  const mount = '/blueprint-view'
+
+  // A1：在请求路径里解析 canvas 包（失败可自愈；成功结果常驻 bundleCache）。
+  async function canvasBundle() {
+    if (bundleCache !== null) return bundleCache
+    const client = resolveCanvasClient()
+    let body = await readFile(client, 'utf8')
+    const anchor = 'function 连线分组(nodes, 线们) {'
+    const first = body.indexOf(anchor)
+    if (first < 0 || body.indexOf(anchor, first + 1) >= 0) {
+      throw new Error('canvas 包结构变化：手术锚点（连线分组）缺失或不唯一')
+    }
+    // 只读源文件 + 内存字符串替换（replace 只替换首次出现，与上面的唯一性校验自洽）：
+    // canvas 包本体永不落盘改动（硬约束③），升级覆盖风险为零。
+    body = body.replace(anchor, 'window.__BpView = { 台树 }; ' + anchor)
+    bundleCache = body
+    return body
+  }
+
+  const viewerPath = fileURLToPath(new URL('./viewer.html', import.meta.url))
+
+  const dispose = ctx.webServer.register({
+    kind: 'prefix',
+    path: mount,
+    handler: async (req, res) => {
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      // A7：不做 decode——本服务只认字面量 ASCII 路由，%2F 解码只会制造段混淆。
+      const rel = url.pathname.slice(mount.length)
+      try {
+        if (rel === '' || rel === '/') {
+          const html = await readFile(viewerPath, 'utf8')
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+          res.end(html)
+          return
+        }
+        if (rel === '/canvas.js') {
+          const body = await canvasBundle()
+          res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' })
+          res.end(body)
+          return
+        }
+        if (rel === '/api/projects') {
+          json(res, await projectList(ctx.logger, { fresh: url.searchParams.get('fresh') === '1' }))
+          return
+        }
+        plain(res, 404, 'not found')
+      } catch (error) {
+        const message = (error && error.message) || String(error)
+        log(ctx.logger, 'HTTP 500 ' + message)
+        if (!res.headersSent) plain(res, 500, 'blueprint-view 错误：' + message)
+        else { try { res.end() } catch { } }
+      }
+    }
+  })
+
+  return dispose
+}

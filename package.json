@@ -1,0 +1,18 @@
+{
+  "name": "blueprint-sidebar-entry",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "本地集成：DSH 侧栏 Blueprint 入口（主区整页承载 /studio），不接管外壳框架",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  },
+  "license": "MIT"
+}

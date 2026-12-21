@@ -1,0 +1,511 @@
+<!doctype html>
+<!-- Blueprint 只读画布 viewer（B2-lite 加固版 v23）。
+     桩加载 canvas 包（拿到 window.MirrorRender + 台树 + 自动注入的 canvas.css），
+     数据走 /studio/api（同源带鉴权），SSE 实时更新（失败退轮询、定期回探恢复）。
+     页内所有请求一律绝对路径（dsh-app://app 协议转发约定，见审计 D1 红线）。
+     v19 加固对照 blueprint-b2lite-audit.md：B1 补 .bpc 承载层、B2 更新不重置镜头、
+     B3/B4 错误语义对齐 studio、B5 共享 SSE 加回探、B6 resize 适配、B7 指针捕获、B8 内容签名去重。
+     v20/v21（12-21 队长热修）：prompt→页内输入框建项目；建后直接注入下拉并选中、收空态遮罩；
+     服务端 /api/projects 支持 ?fresh=1、hasDb 改查 系统文档/信息.db。
+     v22（12-21 writer，t2 对照 review-1221）：F1 项目列表请求带 ?fresh=1（清 8s TTL 陈旧窗）；
+     F2 输入框 keydown 判 IME 组合态；F4 下拉过滤非项目目录；F5 maxlength=60；F6 创建失败重建输入框。
+     v23（12-21 writer，t5 加节点能力，契约=blueprint-b2lite-node-api.md）：顶栏「加节点」按钮 →
+     页内表单（名字必填+关键信息可选多行；Enter 提交/Esc 取消/IME 守卫/失败重开预填）→
+     POST /studio/api/platform 最小请求 {项目,动作:'加节点',名字(+关键信息)}（类型缺省普通、
+     上一层缺省根、描述缺省=关键信息第一行）；成功后建后即读一次树（canvas:6637 先例），
+     SSE 帧与 5s 轮询兜底复用既有链路（零新增架构层）；ok:false 的 message 原文落状态栏。
+     画布渲染仍只读（MirrorRender 编辑回调全 no-op）——建项目/加节点是旁路 HTTP 写，不经画布编辑。
+     index.js/client.js 本轮未动（仍 v22）。 -->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Blueprint</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #141518; color: #d7dade;
+    font: 13px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 10px;
+    background: #1b1d21; border-bottom: 1px solid #2a2d33; }
+  header select, header button { background: #26292f; color: inherit; border: 1px solid #383c44;
+    border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  #status { margin-left: auto; color: #8a8f98; font-size: 12px; max-width: 45%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #viewport { position: absolute; top: 37px; left: 0; right: 0; bottom: 0; overflow: hidden;
+    cursor: grab; }
+  #viewport.panning { cursor: grabbing; }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  #empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px;
+    align-items: center; justify-content: center; color: #9aa0a8; }
+</style>
+</head>
+<body>
+<header>
+  <select id="proj" title="项目"></select>
+  <button id="fit" title="缩放到全图">适配</button>
+  <button id="reload" title="重新读树">刷新</button>
+  <button id="create" title="调 studio 官方接口新建一个 Blueprint 项目">新建项目</button>
+  <button id="addnode" title="调 studio 官方接口在当前项目根层加一个普通节点">加节点</button>
+  <span id="status"></span>
+</header>
+<div id="viewport">
+  <!-- B1：canvas.css 的组件规则与令牌全部包在 @scope(.bpc) 块里（.nbrick/.rail 以及 ink/st 令牌等），
+       MirrorRender 生成的砖就是这些类，必须有 .bpc 祖先作用域，否则定位/配色/尺寸整体失效
+       （官方宿主即 div.bpc 承载，此处照抄其形态）。内联 inset:0 中和全局 .bpc{inset:40px 0 0}
+       （那 40px 是给官方 44px 顶栏留的，本页顶栏 37px）。 -->
+  <div class="bpc" style="position:absolute;inset:0">
+    <div id="stage"><svg id="wires"></svg></div>
+  </div>
+  <div id="empty" hidden></div>
+</div>
+<script>
+/* ── 1) React 桩 + ModuleLoader 桩：让 canvas 包 factory 跑起来（只取定义，不渲染组件） ──
+   审计已核验：factory 临界区间（起点到台树暴露注入点）的顶层语句只用到
+   require('react') 返回对象、require('react-dom')?.createPortal、createElement——桩已全覆盖；
+   下面的补充成员（useId/useContext/Suspense 等）只为降低注入点之后语句中断的概率，
+   中断也不致命：MirrorRender/canvas.css 两件资产在 factory 之前就绪，台树在注入点就绪，
+   catch 只告警不外抛。 */
+(function () {
+  var stubId = 0;
+  var reactStub = {
+    createElement: function (type, props) { var children = [].slice.call(arguments, 2);
+      return { $$typeof: 1, type: type, props: props || {}, children: children, key: (props && props.key) || null }; },
+    memo: function (x) { return x; }, forwardRef: function (x) { return x; }, Fragment: 'Fragment',
+    Suspense: 'Suspense', StrictMode: 'StrictMode', Profiler: 'Profiler',
+    useCallback: function (fn) { return fn; }, useMemo: function (fn) { return fn(); },
+    useRef: function (v) { return { current: v }; },
+    useState: function (v) { return [typeof v === 'function' ? v() : v, function () {}]; },
+    useReducer: function (v) { return [typeof v === 'function' ? v() : v, function () {}]; },
+    useEffect: function () { return null; }, useLayoutEffect: function () { return null; },
+    useInsertionEffect: function () { return null; },
+    useId: function () { return 'bp-view-' + (++stubId); },
+    useContext: function (c) { return c && c._default; },
+    useImperativeHandle: function () {}, useDebugValue: function () {},
+    useTransition: function () { return [function (fn) { try { if (typeof fn === 'function') fn(); } catch (e) {} }, false]; },
+    useDeferredValue: function (v) { return v; },
+    useSyncExternalStore: function (sub, snap) { return snap(); },
+    createContext: function (d) { var c = function () {}; c.Provider = c; c.Consumer = c; c._default = d; return c; },
+    isValidElement: function (x) { return x && typeof x === 'object' && x.$$typeof === 1; },
+    cloneElement: function (el, props) { return Object.assign({}, el, { props: Object.assign({}, el.props, props || {}) }); },
+    Children: { map: function (c, fn) { return (Array.isArray(c) ? c : [c]).map(fn); },
+      count: function (c) { return Array.isArray(c) ? c.length : 1; },
+      only: function (c) { return Array.isArray(c) ? c[0] : c; },
+      toArray: function (c) { return Array.isArray(c) ? c : [c]; } },
+    version: '0.0-viewer-stub'
+  };
+  var reactDomStub = { createPortal: function () { return null; } };
+  window.__ModuleLoader__ = {
+    load: function (mod) {
+      try { mod.factory(function (name) {
+        if (name === 'react') return reactStub;
+        if (name === 'react-dom' || name === 'react-dom/client') return reactDomStub;
+        return null;
+      }); }
+      catch (error) { console.warn('[viewer] canvas factory 执行中断（MirrorRender/canvas.css/台树 已在更早阶段就绪）：', error && error.message); }
+    }
+  };
+  /* 浏览器侧错误落点（验收③）：任何脚本/异步异常都收进本 iframe 的状态条，绝不外抛 */
+  window.addEventListener('error', function (e) { status('脚本错误：' + (e && e.message || '未知')); });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    status('异步错误：' + ((r && r.message) || String(r)));
+  });
+})();
+function status(text) { var el = document.getElementById('status'); if (el) el.textContent = text || ''; }
+</script>
+<script src="/blueprint-view/canvas.js" onerror="status('canvas.js 加载失败（网络或 HTTP 错误，详见宿主日志）')"></script>
+<script>
+/* ── 2) viewer 本体 ── */
+(function () {
+  var stage = document.getElementById('stage'), wires = document.getElementById('wires'),
+      viewport = document.getElementById('viewport'), empty = document.getElementById('empty'),
+      projSel = document.getElementById('proj');
+  var mirror = null, current = null, cam = { x: 0, y: 0, z: 1 }, userCam = false;
+  var sse = null, pollTimer = null, sseRetryTimer = null, streamProject = null;
+  var POLL_MS = 5000, SSE_RETRY_MS = 30000;
+
+  function 台树可用() { return window.__BpView && typeof window.__BpView.台树 === 'function'; }
+  function 渲染器可用() { return typeof window.MirrorRender === 'function'; }
+  function 树Of(data) { return data && (data.lineage && data.lineage.tree || data.tree ||
+    ((data.节点们 || data.根们 || data.nodes) ? data : null)); }
+  function baseName(path) { var parts = String(path).split(/[\\/]/); return parts[parts.length - 1] || ''; }
+  function readLastProject() { try { return localStorage.getItem('bp-view-project'); } catch (e) { return null; } }
+  function saveLastProject(path) { try { localStorage.setItem('bp-view-project', path); } catch (e) {} }
+  function treeSig(raw) { try { return JSON.stringify(raw); } catch (e) { return null; } }
+
+  function ensureMirror() {
+    if (mirror) return mirror;
+    if (!渲染器可用()) { status('MirrorRender 未定义（canvas 包加载失败，见控制台）'); return null; }
+    mirror = window.MirrorRender({
+      stage: stage, wires: wires,
+      节点样式: '顶栏右签', 子树折叠: false,
+      onSelect: function () {}, onToggle: function () {}, onPulse: function () {},
+      onOpenDoc: function () {}, onKill: function () {}, onStart: function () {},
+      onMark: function () {}, onOpenPlugins: function () {}, onOpenVersions: function () {},
+      onSwitchType: function () {}, onUndoDelete: function () {}, onAttachIndependent: function () {},
+      onDeleteNode: function () {}, onLocateStatus: function () {}, onRefold: function () {},
+      onGlobalModel: function () {}
+    });
+    return mirror;
+  }
+
+  function renderTree(raw, projectKey, projectName) {
+    var m = ensureMirror(); if (!m) return;
+    var tree = raw;
+    if (台树可用()) { try { tree = window.__BpView.台树(Object.assign({}, raw, { project: projectKey })); }
+      catch (error) { status('台树变换失败：' + (error && error.message)); return; } }
+    else if (!树Of(tree)) { status('canvas 包未暴露台树（手术失效），且原始树形状不认识'); return; }
+    /* B2：仅首次渲染/切换项目才适配镜头，后续更新保持用户视角不弹回；
+       B8：内容签名一致（轮询/重复帧）时跳过全量重渲染。 */
+    var needFit = !current || current.key !== projectKey;
+    var sig = treeSig(raw);
+    if (!needFit && sig != null && current.sig != null && current.sig === sig) { status(''); return; }
+    try {
+      m.setData(Object.assign({}, tree, { fullTree: tree, projectName: projectName || projectKey || '',
+        全启: tree.project ? {} : undefined }));
+      m.render();
+      current = { key: projectKey, sig: sig };
+      empty.hidden = true;
+      if (needFit) requestAnimationFrame(fit);
+      status(tree.nodes && tree.nodes.length ? '' : '项目已连接（还没有节点，加节点后这里会实时画出来）');
+    } catch (error) { status('渲染失败：' + (error && error.message)); }
+  }
+
+  async function loadTree(projectPath) {
+    status('读树…');
+    try {
+      var resp = await fetch('/studio/api/history?' + new URLSearchParams(
+        { 项目: projectPath, 要: '树', 首屏: '1' }), { credentials: 'same-origin' });
+      if (!resp.ok) { status('读树失败：HTTP ' + resp.status); return; }
+      var data;
+      try { data = await resp.json(); }
+      catch (parseError) { status('读树失败：响应不是合法 JSON（HTTP ' + resp.status + '）'); return; }
+      /* B3：studio 语义是 200 + { ok:false, message }（如『这个文件夹不是 Blueprint 项目』），
+         对齐官方判定顺序（先 resp.ok 再 data.ok），不再把服务端错误吞成『形状不认识』。 */
+      if (data && data.ok === false) { status('读树失败：' + (data.message || '未知错误')); return; }
+      var raw = 树Of(data);
+      if (!raw) { status('树数据形状不认识'); return; }
+      renderTree(raw, projectPath, baseName(projectPath));
+    } catch (error) { status('读树出错：' + (error && error.message || error)); }
+  }
+
+  /* ── 项目列表与选择 ── */
+  async function loadProjects(keep) {
+    try {
+      /* F1：带 ?fresh=1 绕服务端 8s TTL 缓存——『重开标签→自动选中』若命中建项目前的旧表，
+         会遮罩盖回『还没有项目』或选中错项目；本接口仅用户触发（初始化/刷新/建后兜底），频率极低。 */
+      var resp = await fetch('/blueprint-view/api/projects?fresh=1', { credentials: 'same-origin' });
+      /* B4：先判 HTTP 层，避免把 500 文本当 JSON 解析出误导性报错 */
+      if (!resp.ok) { status('项目列表失败：HTTP ' + resp.status); return; }
+      var data = await resp.json();
+      if (data && data.ok === false) {
+        empty.hidden = false;
+        empty.textContent = '项目存储读取失败：' + (data.message || '未知错误');
+        return;
+      }
+      /* F4：只收含 系统文档/信息.db 的真项目（hasDb 与 studio 列表口径一致），普通文件夹不进下拉 */
+      var list = (data.projects || []).filter(function (p) { return p && p.hasDb; });
+      var last = keep ? readLastProject() : null;
+      projSel.innerHTML = '';
+      if (!list.length) {
+        empty.hidden = false;
+        empty.textContent = '还没有 Blueprint 项目（存储根：' + (data.roots || []).join('；') + '）——点右上「新建项目」建一个';
+        return;
+      }
+      for (var i = 0; i < list.length; i++) {
+        var opt = document.createElement('option');
+        opt.value = list[i].path; opt.textContent = list[i].name;
+        if (list[i].path === last) opt.selected = true;
+        projSel.appendChild(opt);
+      }
+      if (projSel.value) selectProject(projSel.value);
+    } catch (error) { status('项目列表出错：' + (error && error.message || error)); }
+  }
+
+  function selectProject(path) {
+    saveLastProject(path);
+    empty.hidden = true; /* 选中即收起空态遮罩；读树结果（含失败）都走状态栏呈现 */
+    streamProject = path;
+    ensureStream(); /* B5：共享一条 SSE 连接，切项目只改过滤键，不重建连接 */
+    if (current && current.key === path) return;
+    loadTree(path);
+  }
+
+  /* ── SSE 实时（B5：全局一条连接 + 客户端过滤；断开退 5s 轮询兜底，30s 回探恢复）。
+     资源恒有界（验收④）：任意时刻至多 1 条 EventSource、1 个轮询 interval、1 个回探 timeout，
+     三者经 startPoll/stopPoll/scheduleSseRetry/stopSseRetry 单点管理，切换项目不新建不泄漏。 ── */
+  function startPoll() {
+    if (pollTimer) return;
+    pollTimer = setInterval(function () { if (streamProject) loadTree(streamProject); }, POLL_MS);
+  }
+  function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+  function stopSseRetry() { if (sseRetryTimer) { clearTimeout(sseRetryTimer); sseRetryTimer = null; } }
+  function scheduleSseRetry() {
+    if (sseRetryTimer) return;
+    sseRetryTimer = setTimeout(function () { sseRetryTimer = null; ensureStream(); }, SSE_RETRY_MS);
+  }
+  function ensureStream() {
+    if (sse || sseRetryTimer) return;
+    try {
+      sse = new EventSource('/studio/api/stream', { withCredentials: true });
+      sse.onopen = function () {
+        stopSseRetry();
+        stopPoll();
+        status('实时更新已连接');
+        if (streamProject) loadTree(streamProject); /* 断线期间可能漏帧：重连立即补读一次 */
+      };
+      sse.onmessage = function (event) {
+        try {
+          var frame = JSON.parse(event.data);
+          var key = frame.项目 || frame.root;
+          if (frame.type === 'blueprint.tree' && key === streamProject) {
+            var raw = 树Of(frame);
+            if (raw) renderTree(raw, streamProject, baseName(streamProject));
+          } else if (frame.type === 'blueprint.tree_error' && key === streamProject) {
+            status('树错误：' + (frame.message || ''));
+          }
+        } catch (e) { /* 坏帧只丢这一帧，不影响实时链路 */ }
+      };
+      sse.onerror = function () {
+        if (!sse) return;
+        try { sse.close(); } catch (e) {}
+        sse = null;
+        if (!pollTimer) status('实时连接不可用，改用轮询兜底');
+        startPoll();
+        scheduleSseRetry();
+      };
+    } catch (error) {
+      startPoll();
+      scheduleSseRetry();
+    }
+  }
+
+  /* ── 平移缩放 + 适配（B7：指针捕获防拖拽粘滞；B6：resize 时镜头未被手动动过才重新适配） ── */
+  function applyCam() { stage.style.transform = 'translate(' + cam.x + 'px,' + cam.y + 'px) scale(' + cam.z + ')'; }
+  function contentBounds() {
+    var kids = stage.children, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var i = 0; i < kids.length; i++) {
+      var el = kids[i]; if (el === wires) continue;
+      var x = el.offsetLeft, y = el.offsetTop, w = el.offsetWidth, h = el.offsetHeight;
+      if (!w && !h) continue;
+      if (x < minX) minX = x; if (y < minY) minY = y;
+      if (x + w > maxX) maxX = x + w; if (y + h > maxY) maxY = y + h;
+    }
+    if (minX === Infinity) return null;
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }
+  function fit() {
+    var b = contentBounds();
+    userCam = false;
+    if (!b || !b.w) return;
+    var vw = viewport.clientWidth, vh = viewport.clientHeight, m = 40;
+    var z = Math.min((vw - m * 2) / b.w, (vh - m * 2) / b.h, 1);
+    cam.z = Math.max(z, 0.05);
+    cam.x = (vw - b.w * cam.z) / 2 - b.x * cam.z;
+    cam.y = (vh - b.h * cam.z) / 2 - b.y * cam.z;
+    applyCam();
+  }
+  viewport.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var k = e.deltaY < 0 ? 1.15 : 1 / 1.15, nz = Math.min(Math.max(cam.z * k, 0.02), 8);
+    var rect = viewport.getBoundingClientRect();
+    var px = e.clientX - rect.left, py = e.clientY - rect.top;
+    cam.x = px - (px - cam.x) * (nz / cam.z); cam.y = py - (py - cam.y) * (nz / cam.z);
+    cam.z = nz; userCam = true; applyCam();
+  }, { passive: false });
+  (function () {
+    var down = null;
+    function pan(e) {
+      if (!down) return;
+      var dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) { down.moved = true; viewport.classList.add('panning'); }
+      cam.x = down.cx + dx; cam.y = down.cy + dy; userCam = true; applyCam();
+    }
+    function release(e) {
+      down = null; viewport.classList.remove('panning');
+      if (e && e.pointerId != null) {
+        try { if (viewport.hasPointerCapture(e.pointerId)) viewport.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+    }
+    viewport.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false };
+      try { viewport.setPointerCapture(e.pointerId); } catch (err) {} /* B7：指针移出窗口也能收到 up */
+    });
+    viewport.addEventListener('pointermove', pan);
+    viewport.addEventListener('pointerup', release);
+    viewport.addEventListener('pointercancel', release);
+    /* 窗口级兜底：捕获建立失败的场合仍能跟踪窗外移动与释放 */
+    window.addEventListener('pointermove', pan);
+    window.addEventListener('pointerup', release);
+  })();
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (resizeTimer) return;
+    resizeTimer = setTimeout(function () { resizeTimer = null; if (!userCam) fit(); }, 150);
+  });
+
+  projSel.addEventListener('change', function () { if (projSel.value) selectProject(projSel.value); });
+  document.getElementById('fit').addEventListener('click', fit);
+  document.getElementById('reload').addEventListener('click', function () {
+    if (projSel.value) loadTree(projSel.value); else loadProjects(true);
+  });
+
+  /* 新建项目：调 studio 官方 POST /studio/api/project（iframe 同源带鉴权）。
+     名字经页内输入框收集（Electron 里 window.prompt 是哑的：不弹框、静默返回 null——已踩）。 */
+  async function createProject(name) {
+    name = String(name || '').trim();
+    if (!name) return;
+    status('正在创建项目…');
+    try {
+      var resp = await fetch('/studio/api/project', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 名字: name }) });
+      var data = null;
+      try { data = await resp.json(); } catch (parseError) {}
+      if (data && data.ok) {
+        var newPath = data.value && data.value.项目;
+        var newName = (data.value && data.value.名字) || name;
+        status('已创建：' + newName);
+        if (newPath) {
+          /* 直接把新项目加进下拉并选中：服务端项目表有 8s TTL 缓存，立刻 loadProjects
+             会拿回旧空表、空态遮罩又会盖回来（12-21 实测踩过）。 */
+          var opt = document.createElement('option');
+          opt.value = newPath; opt.textContent = newName;
+          projSel.appendChild(opt); projSel.value = newPath;
+          empty.hidden = true;
+          selectProject(newPath);
+        } else loadProjects(false);
+      } else {
+        status('创建失败：' + ((data && data.message) || 'HTTP ' + resp.status));
+        showNameBox(name); /* F6：失败重开输入框并预填上次名字，保留原地重试入口 */
+      }
+    } catch (error) {
+      status('创建出错：' + (error && error.message || error));
+      showNameBox(name); /* F6：网络层失败同样重开，保留重试入口 */
+    }
+  }
+  /* 点「新建项目」→ 页内出现名字输入框（Enter 确认 / Esc 取消），替代 Electron 哑掉的 prompt()。
+     F6：抽成 showNameBox(prefill)——创建失败时重开输入框并预填上次名字，改两个字就能重试。 */
+  function showNameBox(prefill) {
+    var existing = document.getElementById('name-box');
+    if (existing) { existing.querySelector('input').focus(); return; }
+    var header = document.querySelector('header'), statusNode = document.getElementById('status');
+    if (!header || !statusNode) return;
+    var box = document.createElement('span');
+    box.id = 'name-box'; box.style.display = 'flex'; box.style.gap = '6px';
+    var input = document.createElement('input');
+    input.id = 'name-input';
+    input.value = prefill != null ? String(prefill) : '测试项目';
+    input.maxLength = 60; /* F5：60 字上限前端截住（与服务端 studio 校验同口径），超长名省一趟往返 */
+    input.title = '项目名（就是文件夹名，60 字以内）';
+    input.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 8px;font:inherit;width:130px';
+    var ok = document.createElement('button'); ok.textContent = '创建'; ok.title = '确认创建';
+    box.appendChild(input); box.appendChild(ok);
+    header.insertBefore(box, statusNode);
+    input.focus(); input.select();
+    var go = function () { var name = String(input.value || '').trim(); box.remove(); if (name) void createProject(name); };
+    ok.addEventListener('click', go);
+    input.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return; /* F2：IME 组合态的 Enter/Esc 是选词/取消组合键，不当确认/取消 */
+      if (e.key === 'Enter') go();
+      else if (e.key === 'Escape') box.remove();
+    });
+  }
+  document.getElementById('create').addEventListener('click', function () { showNameBox(); });
+
+  /* ── 加节点（t5，契约=blueprint-b2lite-node-api.md）：POST /studio/api/platform 最小请求 ──
+     body = { 项目, 动作:'加节点', 名字 }（+可选 关键信息；类型缺省'普通'、上一层缺省根、
+     描述缺省=关键信息第一行）。成功 200+{ok:true,value:{编号}}；失败 400+{ok:false,message}
+     （B3/B4 同构：先 HTTP 层再语义层，message 原文落状态栏）。POST 成功后立即重读一次树
+     （canvas:6637 先例，确定性优先不等 SSE）；SSE 帧 0.25–1.25s 后到走 B8 签名去重两路不冲突，
+     SSE 不可用时 5s 轮询兜底——三条更新路径全部复用既有链路，零新增架构层/定时器/连接。 */
+  async function addNode(name, info) {
+    var project = streamProject;
+    if (!project) { status('先选中一个项目再加节点'); return; }
+    status('正在加节点…');
+    try {
+      var body = { 项目: project, 动作: '加节点', 名字: name };
+      if (info) body.关键信息 = info;
+      var resp = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      var data = null;
+      try { data = await resp.json(); } catch (parseError) {}
+      if (data && data.ok) {
+        var nodeNo = (data.value && data.value.编号) || '';
+        await loadTree(project); /* 建后即读；读失败时其错误文案不被下面的成功文案覆盖（current 未更新即不写） */
+        if (current && current.key === project) {
+          status('已加节点：' + (nodeNo ? nodeNo + ' ' : '') + name);
+        }
+      } else {
+        status('加节点失败：' + ((data && data.message) || 'HTTP ' + resp.status));
+        showNodeBox(name, info); /* F6 同款：失败重开表单预填，改两个字就能重试 */
+      }
+    } catch (error) {
+      status('加节点出错：' + (error && error.message || error));
+      showNodeBox(name, info);
+    }
+  }
+  /* 点「加节点」→ 画布左上弹出节点表单（名字必填 + 关键信息可选多行；Enter 提交 / Esc 取消 /
+     多行框 Ctrl+Enter 提交），同样替代 Electron 哑掉的 prompt()；失败时重开并预填。 */
+  function showNodeBox(prefillName, prefillInfo) {
+    var existing = document.getElementById('node-box');
+    if (existing) { existing.querySelector('input').focus(); return; }
+    var box = document.createElement('div');
+    box.id = 'node-box';
+    box.style.cssText = 'position:absolute;top:41px;left:10px;z-index:9;display:flex;flex-direction:column;gap:6px;'
+      + 'background:#1b1d21;border:1px solid #383c44;border-radius:8px;padding:8px;width:300px;'
+      + 'box-shadow:0 6px 16px rgba(0,0,0,.45)';
+    var nameInput = document.createElement('input');
+    nameInput.id = 'node-name';
+    nameInput.value = prefillName != null ? String(prefillName) : '';
+    nameInput.maxLength = 60; /* 服务端同口径截断（平台入口:744 长度(名字,60)） */
+    nameInput.placeholder = '节点名（必填，60 字以内）';
+    nameInput.title = '节点名（必填，60 字以内）';
+    nameInput.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 8px;font:inherit';
+    var infoArea = document.createElement('textarea');
+    infoArea.id = 'node-info';
+    infoArea.rows = 3;
+    infoArea.value = prefillInfo != null ? String(prefillInfo) : '';
+    infoArea.maxLength = 20000; /* 服务端同口径截断 */
+    infoArea.placeholder = '关键信息（可选，多行）';
+    infoArea.title = '关键信息（可选，多行；节点描述缺省取其第一行）';
+    infoArea.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 8px;font:inherit;resize:vertical';
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end';
+    var ok = document.createElement('button'); ok.textContent = '加节点'; ok.title = '确认提交';
+    var cancel = document.createElement('button'); cancel.textContent = '取消'; cancel.title = '取消（Esc）';
+    ok.style.cssText = cancel.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer';
+    row.appendChild(cancel); row.appendChild(ok);
+    box.appendChild(nameInput); box.appendChild(infoArea); box.appendChild(row);
+    document.body.appendChild(box);
+    nameInput.focus();
+    var go = function () {
+      var name = String(nameInput.value || '').trim();
+      if (!name) { status('要写名字'); nameInput.focus(); return; } /* 空名前端拦下（canvas:2706 同款文案），不发无效请求 */
+      var info = String(infoArea.value || '').trim();
+      box.remove();
+      void addNode(name, info);
+    };
+    ok.addEventListener('click', go);
+    cancel.addEventListener('click', function () { box.remove(); });
+    nameInput.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return; /* F2 同款：IME 组合态的 Enter/Esc 是选词键 */
+      if (e.key === 'Enter') go();
+      else if (e.key === 'Escape') box.remove();
+    });
+    infoArea.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return; /* F2 同款 */
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go(); /* 多行框的 Enter 留给换行，Ctrl+Enter 提交 */
+      else if (e.key === 'Escape') box.remove();
+    });
+  }
+  document.getElementById('addnode').addEventListener('click', function () {
+    if (!streamProject) { status('先选中一个项目再加节点'); return; }
+    showNodeBox();
+  });
+
+  if (!渲染器可用()) status('canvas 包未就绪（MirrorRender 缺失）');
+  loadProjects(true);
+})();
+</script>
+</body>
+</html>
