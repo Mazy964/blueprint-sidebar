@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Blueprint 只读画布 viewer（B2-lite 加固版 v23）。
+<!-- Blueprint 只读画布 viewer（B2-lite 加固版 v24）。
      桩加载 canvas 包（拿到 window.MirrorRender + 台树 + 自动注入的 canvas.css），
      数据走 /studio/api（同源带鉴权），SSE 实时更新（失败退轮询、定期回探恢复）。
      页内所有请求一律绝对路径（dsh-app://app 协议转发约定，见审计 D1 红线）。
@@ -14,8 +14,28 @@
      POST /studio/api/platform 最小请求 {项目,动作:'加节点',名字(+关键信息)}（类型缺省普通、
      上一层缺省根、描述缺省=关键信息第一行）；成功后建后即读一次树（canvas:6637 先例），
      SSE 帧与 5s 轮询兜底复用既有链路（零新增架构层）；ok:false 的 message 原文落状态栏。
-     画布渲染仍只读（MirrorRender 编辑回调全 no-op）——建项目/加节点是旁路 HTTP 写，不经画布编辑。
-     index.js/client.js 本轮未动（仍 v22）。 -->
+     v23 收尾时渲染回调仍是 no-op 占位（建项目/加节点走旁路 HTTP 写，不经画布编辑）。
+     v24（12-21 writer，t2 节点操作里程碑，契约=blueprint-b2lite-ops-api.md）：砖上按钮接通——
+     ① 启停 onToggle→POST {动作:开始|暂停, 编号}（渲染层枚举 start/stop→POST 动作名映射，canvas:6646），
+        补传 节点操作态 回调（canvas:7699-7700 官方形状；不传则启停钮恒 disabled，canvas:847）+
+        busy 防抖（pendingOperations 同款，canvas:6644-6648）+ 顶部条带 onKill/onStart 客户端循环
+        （canvas:6651-6661，服务端无批量动作）；② 标记 onMark→{动作:标记, 编号, 循环:true}
+        无→黄→红→无；③ 删除 onDeleteNode→删节点预览→DOM 确认框（移入回收站可恢复口径，
+        canvas:4332-4334）→删节点；『方案:』id 走 改方案+方案拿掉（canvas:4940-4948 纯函数平移），
+        onUndoDelete 同通道；④ 版本 onOpenVersions→GET ?版本=号→浮层列表→POST 切版本；
+     ⑤ 换类型：补 能换类型 opt（canvas:2721 判法，不传恒不可点，canvas:826/:955）+ onSwitchType→
+        POST 改节点（普通⇄专家，大师名单 GET ?加节点=1 的 大师们）；⑥ onSelect→无会话先 POST 开对话→
+        postMessage {source:'blueprint-view', type:'open-session', session} 给父页（同源，审计 D1:133；
+        client.js v23 转调 ctx.get('uiWorkspace').openSession；postMessage 单向无回执，文案中性口径）。
+        插槽（onOpenPlugins，需 canvas 左窗框架，ops-api §2.11）与 接入独立节点（onAttachIndependent，
+        低频，ops-api §2.9 P2）按取证结论不传回调→canvas:819/:835 条件不满足即不画，不留哑按钮骗点击。
+        加节点表单增『上一层』下拉（加子节点，平台入口:362；➕ 钮本体属 canvas React 图纸层
+        canvas:7788-7853，viewer 用表单承载）。新增 UI（删除确认框/版本浮层/换类型表单/加节点表单/
+        状态 pill）按 agent-teams 设计语言：宿主 --dsw-alias-* 同源镜像进 iframe 派生 --at-*
+        （深浅双套 + MutationObserver 主题跟随，t4 只需换装存量元素）。每个写动作成功后建后即读
+        loadTree 一次（canvas:6635-6637 先例；SSE 帧/5s 轮询兜底走既有 B8 去重，零新增架构层）；
+        ok:false 的 message 原文落状态栏（tone=error pill；重复帧不清 tone 消息）。
+     index.js 本轮未动（仍 v22）；client.js v23（收 open-session postMessage 转调宿主导航）。 -->
 <html lang="zh">
 <head>
 <meta charset="utf-8">
@@ -36,6 +56,139 @@
   #wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
   #empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px;
     align-items: center; justify-content: center; color: #9aa0a8; }
+  /* ── v24 节点操作 UI：agent-teams 设计语言（t4 解码令牌先落在本里程碑新增元素上）──
+     宿主 --dsw-alias-* 不跨文档：脚本把父页令牌同源镜像到本 iframe 的 :root（审计 D1:133），
+     照 dsh-agent-teams ThemeTokens 的 color-mix 派生 --at-*；深浅两套随 body[data-ds-dark-theme]
+     切换（脚本照父页 body 同步该属性 + MutationObserver 跟随主题）。镜像不到时用深色近似回退值。 */
+  :root {
+    --at-radius-card: 15px; --at-radius-md: 12px; --at-radius-sm: 10px; --at-radius-pill: 999px;
+    --at-ease: cubic-bezier(.22, 1, .36, 1);
+    --at-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --at-surface-card: color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 82%, transparent);
+    --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 92%, transparent);
+    --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #202228) 82%, transparent);
+    --at-surface-recessed: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 5%, color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 74%, var(--dsw-alias-bg-module-platform, #202228)));
+    --at-border-glass: color-mix(in srgb, var(--dsw-alias-label-primary-inverted, #d7dade) 92%, var(--dsw-alias-border-l2, #2a2d33));
+    --at-border-subtle: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 13%, var(--dsw-alias-border-l2, #2a2d33));
+    --at-specular-top: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary-inverted, #d7dade) 96%, transparent);
+    --at-shadow-card: 0 12px 30px -12px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent), 0 2px 6px -1px color-mix(in srgb, var(--dsw-alias-label-primary, #a7adb8) 5%, transparent), var(--at-specular-top);
+    --at-shadow-sm: 0 6px 18px -8px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 13%, transparent), 0 1px 3px color-mix(in srgb, var(--dsw-alias-label-primary, #a7adb8) 4%, transparent), var(--at-specular-top);
+    --at-accent-grad: linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 78%, var(--dsw-alias-label-primary-inverted, #d7dade)) 0%, var(--dsw-alias-state-business-primary, #4c6ef5) 100%);
+    --at-accent-soft: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 10%, var(--dsw-alias-bg-base, #1b1d21));
+    --at-accent-soft-hover: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 17%, var(--dsw-alias-bg-base, #1b1d21));
+    --at-accent-border: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 26%, transparent);
+    --at-accent-shadow: 0 8px 20px -6px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 42%, transparent);
+    --at-pill-running-bg: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 11%, var(--dsw-alias-bg-base, #1b1d21));
+    --at-pill-running-border: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 26%, transparent);
+    --at-pill-success-bg: color-mix(in srgb, var(--dsw-alias-state-success-primary, #69db7c) 11%, var(--dsw-alias-bg-base, #1b1d21));
+    --at-pill-success-border: color-mix(in srgb, var(--dsw-alias-state-success-primary, #69db7c) 28%, transparent);
+    --at-pill-warn-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #ffc078) 12%, var(--dsw-alias-bg-base, #1b1d21));
+    --at-pill-warn-border: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #ffc078) 30%, transparent);
+    --at-pill-error-bg: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ff8787) 10%, var(--dsw-alias-bg-base, #1b1d21));
+    --at-pill-error-border: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ff8787) 28%, transparent);
+    --at-pill-muted-bg: color-mix(in srgb, var(--dsw-alias-label-tertiary, #8a8f98) 10%, var(--dsw-alias-bg-base, #1b1d21));
+    --at-pill-muted-border: color-mix(in srgb, var(--dsw-alias-label-tertiary, #8a8f98) 20%, transparent);
+  }
+  body[data-ds-dark-theme] {
+    --at-surface-card: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1b1d21) 88%, transparent);
+    --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1b1d21) 96%, var(--dsw-alias-bg-module-platform, #202228));
+    --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #202228) 82%, transparent);
+    --at-surface-recessed: color-mix(in srgb, var(--dsw-alias-bg-base, #141518) 76%, var(--dsw-alias-bg-module-platform, #202228));
+    --at-border-glass: color-mix(in srgb, var(--dsw-alias-label-primary, #d7dade) 12%, var(--dsw-alias-border-l2, #2a2d33));
+    --at-border-subtle: var(--dsw-alias-border-l2, #2a2d33);
+    --at-specular-top: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary, #d7dade) 7%, transparent);
+    --at-shadow-card: 0 12px 30px -12px color-mix(in srgb, var(--dsw-alias-bg-mask-3, #000) 44%, transparent), 0 2px 6px -1px color-mix(in srgb, var(--dsw-alias-bg-mask-3, #000) 28%, transparent), var(--at-specular-top);
+    --at-shadow-sm: 0 6px 18px -8px color-mix(in srgb, var(--dsw-alias-bg-mask-3, #000) 34%, transparent), var(--at-specular-top);
+    --at-accent-grad: linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 86%, var(--dsw-alias-label-primary, #d7dade)) 0%, var(--dsw-alias-state-business-primary, #4c6ef5) 100%);
+    --at-accent-soft: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent);
+    --at-accent-soft-hover: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 24%, transparent);
+    --at-accent-border: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 34%, transparent);
+    --at-accent-shadow: 0 8px 20px -6px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 36%, transparent);
+    --at-pill-running-bg: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent);
+    --at-pill-running-border: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 32%, transparent);
+    --at-pill-success-bg: color-mix(in srgb, var(--dsw-alias-state-success-primary, #69db7c) 16%, transparent);
+    --at-pill-success-border: color-mix(in srgb, var(--dsw-alias-state-success-primary, #69db7c) 32%, transparent);
+    --at-pill-warn-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #ffc078) 17%, transparent);
+    --at-pill-warn-border: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #ffc078) 34%, transparent);
+    --at-pill-error-bg: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ff8787) 16%, transparent);
+    --at-pill-error-border: color-mix(in srgb, var(--dsw-alias-state-error-primary, #ff8787) 32%, transparent);
+    --at-pill-muted-bg: color-mix(in srgb, var(--dsw-alias-label-tertiary, #8a8f98) 14%, transparent);
+    --at-pill-muted-border: color-mix(in srgb, var(--dsw-alias-label-tertiary, #8a8f98) 24%, transparent);
+  }
+  /* 组件语汇（对齐 agent-teams RuntimeControls/MemberInspector）：卡片 1px glass 边 + 15px 圆角 +
+     padding 12-16 + gap 9-12；pill 徽章 data-tone；按钮 pill；表单控件 recessed 底 + focus 环。 */
+  .bpv-card { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
+    padding: 13px 15px; border: 1px solid var(--at-border-glass); border-radius: var(--at-radius-card);
+    background: var(--at-surface-card); box-shadow: var(--at-shadow-card);
+    color: var(--dsw-alias-label-primary, #d7dade); font: 13px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-width: 0; max-width: 100%; }
+  dialog.bpv-dialog { border: 0; padding: 0; background: transparent; color: inherit; }
+  dialog.bpv-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+  .bpv-title { margin: 0; color: var(--dsw-alias-label-primary, #d7dade); font-size: 13.5px; font-weight: 660; }
+  .bpv-note { margin: 0; color: var(--dsw-alias-label-secondary, #a7adb8); font-size: 12px; line-height: 1.55; }
+  .bpv-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+  .bpv-btn { display: inline-flex; justify-content: center; align-items: center; gap: 5px;
+    border: 1px solid var(--at-border-glass); border-radius: var(--at-radius-pill);
+    background: var(--at-surface-strong); box-shadow: var(--at-shadow-sm);
+    color: var(--dsw-alias-label-primary, #d7dade); font: inherit; font-size: 12px; font-weight: 600;
+    min-height: 30px; padding: 5px 12px; cursor: pointer;
+    transition: background-color .15s var(--at-ease), border-color .15s var(--at-ease), transform .13s var(--at-ease), box-shadow .15s var(--at-ease); }
+  .bpv-btn:hover:not(:disabled) { border-color: var(--at-accent-border); background: var(--at-accent-soft);
+    color: var(--dsw-alias-state-business-primary, #7a95ff); transform: translateY(-1px); }
+  .bpv-btn:active:not(:disabled) { transform: translateY(0) scale(.98); }
+  .bpv-btn:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4c6ef5); outline-offset: 2px; }
+  .bpv-btn:disabled { opacity: .48; cursor: not-allowed; transform: none; }
+  .bpv-btn-primary { background: var(--at-accent-grad); box-shadow: var(--at-accent-shadow);
+    color: var(--dsw-alias-label-primary-inverted, #fff); border-color: transparent; }
+  .bpv-btn-primary:hover:not(:disabled) { background: var(--at-accent-grad);
+    color: var(--dsw-alias-label-primary-inverted, #fff); filter: brightness(1.04); border-color: transparent; }
+  .bpv-btn-danger { color: var(--dsw-alias-state-error-primary, #ff8787);
+    border-color: var(--at-pill-error-border); background: var(--at-pill-error-bg); box-shadow: none; }
+  .bpv-btn-danger:hover:not(:disabled) { border-color: var(--dsw-alias-state-error-primary, #ff8787);
+    background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #c92a2a) 16%, transparent);
+    color: var(--dsw-alias-state-error-primary, #ff8787); }
+  .bpv-label { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1;
+    color: var(--dsw-alias-label-secondary, #a7adb8); font-size: 12px; font-weight: 560; }
+  .bpv-input, .bpv-select, .bpv-textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit;
+    color: var(--dsw-alias-label-primary, #d7dade); border: 1px solid var(--at-border-subtle);
+    background: var(--at-surface-recessed); border-radius: 10px; padding: 6px 10px; font-size: 12.5px;
+    transition: border-color .15s var(--at-ease), box-shadow .15s var(--at-ease), background-color .15s var(--at-ease); }
+  .bpv-input:focus-visible, .bpv-select:focus-visible, .bpv-textarea:focus-visible {
+    border-color: var(--dsw-alias-state-business-primary, #4c6ef5); background: var(--at-surface-strong);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent); outline: none; }
+  .bpv-input, .bpv-select { min-height: 34px; }
+  .bpv-textarea { resize: vertical; min-height: 68px; }
+  .bpv-list { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none;
+    max-height: 264px; overflow-y: auto; scrollbar-width: thin; }
+  .bpv-list > li { display: flex; align-items: baseline; gap: 8px; border: 1px solid var(--at-border-subtle);
+    border-radius: 12px; background: var(--at-surface-soft); padding: 7px 11px; font-size: 12.5px; }
+  .bpv-list > li b { font-family: var(--at-font-mono); color: var(--dsw-alias-state-business-primary, #7a95ff); font-weight: 700; }
+  .bpv-list.bpv-rows > li { display: block; padding: 0; border: 0; background: none; }
+  .bpv-list.bpv-rows > li > button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;
+    border: 1px solid var(--at-border-subtle); border-radius: 12px; background: var(--at-surface-soft);
+    color: var(--dsw-alias-label-primary, #d7dade); font: inherit; font-size: 12.5px; text-align: left;
+    padding: 8px 11px; cursor: pointer;
+    transition: border-color .14s var(--at-ease), background-color .14s var(--at-ease); }
+  .bpv-list.bpv-rows > li > button:hover:not(:disabled) { border-color: var(--at-accent-border); background: var(--at-accent-soft); }
+  .bpv-list.bpv-rows > li > button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4c6ef5); outline-offset: 2px; }
+  .bpv-list.bpv-rows > li > button:disabled { opacity: .6; cursor: default; }
+  .bpv-list.bpv-rows > li > button strong { color: var(--dsw-alias-label-primary, #d7dade); font-weight: 640; }
+  .bpv-meta { color: var(--dsw-alias-label-tertiary, #8a8f98); font-size: 11px; font-family: var(--at-font-mono);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bpv-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--at-radius-pill);
+    border: 1px solid var(--at-pill-muted-border); background: var(--at-pill-muted-bg);
+    color: var(--dsw-alias-label-secondary, #a7adb8); padding: 1px 9px; font-size: 11px; font-weight: 620; white-space: nowrap; }
+  .bpv-pill[data-tone=running] { color: var(--dsw-alias-state-business-primary, #7a95ff); background: var(--at-pill-running-bg); border-color: var(--at-pill-running-border); }
+  .bpv-pill[data-tone=success] { color: var(--dsw-alias-state-success-primary, #69db7c); background: var(--at-pill-success-bg); border-color: var(--at-pill-success-border); }
+  .bpv-pill[data-tone=warn] { color: var(--dsw-alias-state-warn-primary, #ffc078); background: var(--at-pill-warn-bg); border-color: var(--at-pill-warn-border); }
+  .bpv-pill[data-tone=error] { color: var(--dsw-alias-state-error-primary, #ff8787); background: var(--at-pill-error-bg); border-color: var(--at-pill-error-border); }
+  /* 状态条带（顶栏右侧）：操作结果用 pill 徽章 data-tone 状态色；普通消息保持原来的弱化文本 */
+  #status[data-tone] { border-radius: var(--at-radius-pill); border: 1px solid transparent;
+    padding: 1px 10px; font-size: 11.5px; font-weight: 600; max-width: 42%; }
+  #status[data-tone=running] { color: var(--dsw-alias-state-business-primary, #7a95ff); background: var(--at-pill-running-bg); border-color: var(--at-pill-running-border); }
+  #status[data-tone=success] { color: var(--dsw-alias-state-success-primary, #69db7c); background: var(--at-pill-success-bg); border-color: var(--at-pill-success-border); }
+  #status[data-tone=warn] { color: var(--dsw-alias-state-warn-primary, #ffc078); background: var(--at-pill-warn-bg); border-color: var(--at-pill-warn-border); }
+  #status[data-tone=error] { color: var(--dsw-alias-state-error-primary, #ff8787); background: var(--at-pill-error-bg); border-color: var(--at-pill-error-border); }
 </style>
 </head>
 <body>
@@ -44,7 +197,7 @@
   <button id="fit" title="缩放到全图">适配</button>
   <button id="reload" title="重新读树">刷新</button>
   <button id="create" title="调 studio 官方接口新建一个 Blueprint 项目">新建项目</button>
-  <button id="addnode" title="调 studio 官方接口在当前项目根层加一个普通节点">加节点</button>
+  <button id="addnode" title="调 studio 官方接口在当前项目加一个普通节点（表单里可选『上一层』＝加子节点）">加节点</button>
   <span id="status"></span>
 </header>
 <div id="viewport">
@@ -110,7 +263,40 @@
     status('异步错误：' + ((r && r.message) || String(r)));
   });
 })();
-function status(text) { var el = document.getElementById('status'); if (el) el.textContent = text || ''; }
+function status(text, tone) { /* v24：tone（running/success/warn/error）→ 顶栏状态 pill；长文案悬停可见全文 */
+  var el = document.getElementById('status'); if (!el) return;
+  el.textContent = text || '';
+  if (tone) { el.setAttribute('data-tone', tone); el.title = text || ''; }
+  else { el.removeAttribute('data-tone'); el.title = ''; }
+}
+/* v24 令牌镜像：--dsw-alias-* 不跨文档，同源读父页（审计 D1:133）镜像到本 iframe 的 :root；
+   主题切换用 MutationObserver 观察父页 html/body 属性变化重读（agent-teams 主题自适应技法）。
+   取不到（跨源/独立打开）就静默留空，组件用回退色。 */
+(function () {
+  var 镜像名单 = ['--dsw-alias-bg-base', '--dsw-alias-bg-layer-1', '--dsw-alias-bg-module-platform',
+    '--dsw-alias-bg-mask-3', '--dsw-alias-label-primary', '--dsw-alias-label-secondary',
+    '--dsw-alias-label-tertiary', '--dsw-alias-label-primary-inverted', '--dsw-alias-border-l2',
+    '--dsw-alias-state-business-primary', '--dsw-alias-state-success-primary',
+    '--dsw-alias-state-warn-primary', '--dsw-alias-state-error-primary'];
+  function 镜像令牌() {
+    try {
+      var host = getComputedStyle(parent.document.documentElement);
+      for (var i = 0; i < 镜像名单.length; i++) {
+        var value = host.getPropertyValue(镜像名单[i]).trim();
+        if (value) document.documentElement.style.setProperty(镜像名单[i], value);
+      }
+      if (document.body) {
+        if (parent.document.body.hasAttribute('data-ds-dark-theme')) document.body.setAttribute('data-ds-dark-theme', '');
+        else document.body.removeAttribute('data-ds-dark-theme');
+      }
+    } catch (error) { /* 跨源/独立打开：留空走回退色 */ }
+  }
+  镜像令牌();
+  try {
+    new MutationObserver(镜像令牌).observe(parent.document.documentElement, { attributes: true });
+    new MutationObserver(镜像令牌).observe(parent.document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class', 'style'] });
+  } catch (error) { /* 观察不到就跟不了主题，令牌保持首镜像值 */ }
+})();
 </script>
 <script src="/blueprint-view/canvas.js" onerror="status('canvas.js 加载失败（网络或 HTTP 错误，详见宿主日志）')"></script>
 <script>
@@ -122,6 +308,8 @@ function status(text) { var el = document.getElementById('status'); if (el) el.t
   var mirror = null, current = null, cam = { x: 0, y: 0, z: 1 }, userCam = false;
   var sse = null, pollTimer = null, sseRetryTimer = null, streamProject = null;
   var POLL_MS = 5000, SSE_RETRY_MS = 30000;
+  var busyOps = {};      /* v24 节点操作防抖：project|编号 → true（canvas:6644 pendingOperations 同款） */
+  var currentTree = null; /* v24 最近一次交给 MirrorRender 的台树：节点操作回调按 node_id/会话找节点 */
 
   function 台树可用() { return window.__BpView && typeof window.__BpView.台树 === 'function'; }
   function 渲染器可用() { return typeof window.MirrorRender === 'function'; }
@@ -138,27 +326,52 @@ function status(text) { var el = document.getElementById('status'); if (el) el.t
     mirror = window.MirrorRender({
       stage: stage, wires: wires,
       节点样式: '顶栏右签', 子树折叠: false,
-      onSelect: function () {}, onToggle: function () {}, onPulse: function () {},
-      onOpenDoc: function () {}, onKill: function () {}, onStart: function () {},
-      onMark: function () {}, onOpenPlugins: function () {}, onOpenVersions: function () {},
-      onSwitchType: function () {}, onUndoDelete: function () {}, onAttachIndependent: function () {},
-      onDeleteNode: function () {}, onLocateStatus: function () {}, onRefold: function () {},
-      onGlobalModel: function () {}
+      /* ── v24 节点操作接线（回调形状=canvas:7694-7728 官方宿主接线；见文件头 v24 注释）── */
+      节点操作态: function (_会话, node) { /* canvas:7699-7700：不传它启停钮恒 disabled（canvas:847） */
+        return { running: node ? node.状态 === '在做' : undefined,
+          busy: !!node && !!busyOps[streamProject + '|' + node.号] };
+      },
+      能换类型: function (n) { /* canvas:2721 判法：不传它换类型钮恒不可点（canvas:826/:955） */
+        return !!(n && !n.灰 && !n.队员 && n.状态 === '没开始');
+      },
+      onToggle: function (_会话, number, action) { void operate(String(number), action); },
+      onMark: function (number) { void 标记节点(String(number)); },
+      onKill: function () { void 全部暂停(); },
+      onStart: function () { void 全部开始(); },
+      onDeleteNode: function (编号, _名字, id) {
+        if (String(id || '').indexOf('方案:') === 0) void 拿掉方案项(String(id));
+        else void 删节点流(String(编号));
+      },
+      onUndoDelete: function (id) { void 不删了(String(id)); },
+      onOpenVersions: function (id) { void 开版本(String(id)); },
+      onSwitchType: function (id) { void 开换类型(String(id)); },
+      onSelect: function (id) { void 选节点(id); },
+      /* 官方同名回调里 viewer 无对应宿主能力/数据，维持 no-op（ops-api §0 结尾清单：
+         onPulse/onOpenDoc 旧数据不在新树、onLocateStatus 全局定位、onRefold 子树折叠已关、
+         onGlobalModel 树无字段）；onOpenPlugins/onAttachIndependent 干脆不传——钮不画（canvas:819/:835）。 */
+      onPulse: function () {}, onOpenDoc: function () {},
+      onLocateStatus: function () {}, onRefold: function () {}, onGlobalModel: function () {}
     });
     return mirror;
   }
 
   function renderTree(raw, projectKey, projectName) {
-    var m = ensureMirror(); if (!m) return;
+    var m = ensureMirror(); if (!m) return false;
     var tree = raw;
     if (台树可用()) { try { tree = window.__BpView.台树(Object.assign({}, raw, { project: projectKey })); }
-      catch (error) { status('台树变换失败：' + (error && error.message)); return; } }
-    else if (!树Of(tree)) { status('canvas 包未暴露台树（手术失效），且原始树形状不认识'); return; }
+      catch (error) { status('台树变换失败：' + (error && error.message)); return false; } }
+    else if (!树Of(tree)) { status('canvas 包未暴露台树（手术失效），且原始树形状不认识'); return false; }
+    currentTree = tree; /* v24：节点操作回调（选节点/方案项）按 node_id/会话找节点用 */
     /* B2：仅首次渲染/切换项目才适配镜头，后续更新保持用户视角不弹回；
-       B8：内容签名一致（轮询/重复帧）时跳过全量重渲染。 */
+       B8：内容签名一致（轮询/重复帧）时跳过全量重渲染。v24：跳过时不清带 tone 的操作结果
+       （验收③：ok:false 的 message 不能被 0.25s 后的重复 SSE 帧抹掉）。 */
     var needFit = !current || current.key !== projectKey;
     var sig = treeSig(raw);
-    if (!needFit && sig != null && current.sig != null && current.sig === sig) { status(''); return; }
+    if (!needFit && sig != null && current.sig != null && current.sig === sig) {
+      var el = document.getElementById('status');
+      if (!el || !el.hasAttribute('data-tone')) status('');
+      return true;
+    }
     try {
       m.setData(Object.assign({}, tree, { fullTree: tree, projectName: projectName || projectKey || '',
         全启: tree.project ? {} : undefined }));
@@ -167,7 +380,9 @@ function status(text) { var el = document.getElementById('status'); if (el) el.t
       empty.hidden = true;
       if (needFit) requestAnimationFrame(fit);
       status(tree.nodes && tree.nodes.length ? '' : '项目已连接（还没有节点，加节点后这里会实时画出来）');
+      return true;
     } catch (error) { status('渲染失败：' + (error && error.message)); }
+    return false;
   }
 
   async function loadTree(projectPath) {
@@ -175,17 +390,17 @@ function status(text) { var el = document.getElementById('status'); if (el) el.t
     try {
       var resp = await fetch('/studio/api/history?' + new URLSearchParams(
         { 项目: projectPath, 要: '树', 首屏: '1' }), { credentials: 'same-origin' });
-      if (!resp.ok) { status('读树失败：HTTP ' + resp.status); return; }
+      if (!resp.ok) { status('读树失败：HTTP ' + resp.status); return false; }
       var data;
       try { data = await resp.json(); }
-      catch (parseError) { status('读树失败：响应不是合法 JSON（HTTP ' + resp.status + '）'); return; }
+      catch (parseError) { status('读树失败：响应不是合法 JSON（HTTP ' + resp.status + '）'); return false; }
       /* B3：studio 语义是 200 + { ok:false, message }（如『这个文件夹不是 Blueprint 项目』），
          对齐官方判定顺序（先 resp.ok 再 data.ok），不再把服务端错误吞成『形状不认识』。 */
-      if (data && data.ok === false) { status('读树失败：' + (data.message || '未知错误')); return; }
+      if (data && data.ok === false) { status('读树失败：' + (data.message || '未知错误')); return false; }
       var raw = 树Of(data);
-      if (!raw) { status('树数据形状不认识'); return; }
-      renderTree(raw, projectPath, baseName(projectPath));
-    } catch (error) { status('读树出错：' + (error && error.message || error)); }
+      if (!raw) { status('树数据形状不认识'); return false; }
+      return renderTree(raw, projectPath, baseName(projectPath));
+    } catch (error) { status('读树出错：' + (error && error.message || error)); return false; }
   }
 
   /* ── 项目列表与选择 ── */
@@ -418,72 +633,92 @@ function status(text) { var el = document.getElementById('status'); if (el) el.t
      （B3/B4 同构：先 HTTP 层再语义层，message 原文落状态栏）。POST 成功后立即重读一次树
      （canvas:6637 先例，确定性优先不等 SSE）；SSE 帧 0.25–1.25s 后到走 B8 签名去重两路不冲突，
      SSE 不可用时 5s 轮询兜底——三条更新路径全部复用既有链路，零新增架构层/定时器/连接。 */
-  async function addNode(name, info) {
+  async function addNode(name, info, parent) {
     var project = streamProject;
-    if (!project) { status('先选中一个项目再加节点'); return; }
-    status('正在加节点…');
-    try {
-      var body = { 项目: project, 动作: '加节点', 名字: name };
-      if (info) body.关键信息 = info;
-      var resp = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      var data = null;
-      try { data = await resp.json(); } catch (parseError) {}
-      if (data && data.ok) {
-        var nodeNo = (data.value && data.value.编号) || '';
-        await loadTree(project); /* 建后即读；读失败时其错误文案不被下面的成功文案覆盖（current 未更新即不写） */
-        if (current && current.key === project) {
-          status('已加节点：' + (nodeNo ? nodeNo + ' ' : '') + name);
-        }
-      } else {
-        status('加节点失败：' + ((data && data.message) || 'HTTP ' + resp.status));
-        showNodeBox(name, info); /* F6 同款：失败重开表单预填，改两个字就能重试 */
-      }
-    } catch (error) {
-      status('加节点出错：' + (error && error.message || error));
-      showNodeBox(name, info);
+    if (!project) { status('先选中一个项目再加节点', 'warn'); return; }
+    status('正在加节点…', 'running');
+    /* v24：上一层＝加子节点（ops-api §2.6：母节点编号，null/空＝根层；真节点 node_id===编号，
+       平台入口:362 上一层Of 同语义）。类型仍缺省普通、描述缺省=关键信息第一行。 */
+    var body = { 动作: '加节点', 名字: name, 上一层: parent || null };
+    if (info) body.关键信息 = info;
+    var 果 = await 平台操作(body);
+    if (!果.ok) {
+      status('加节点失败：' + 果.message, 'error');
+      showNodeBox(name, info, parent); /* F6 同款：失败重开表单预填（含上一层），改两个字就能重试 */
+      return;
+    }
+    var nodeNo = (果.value && 果.value.编号) || '';
+    var 读好了 = await loadTree(project); /* 建后即读；读失败时其错误文案不被下面的成功文案覆盖 */
+    if (读好了 && current && current.key === project) {
+      status('已加节点：' + (nodeNo ? nodeNo + ' ' : '') + name + (parent ? '（接在 ' + parent + ' 后面）' : ''), 'success');
     }
   }
-  /* 点「加节点」→ 画布左上弹出节点表单（名字必填 + 关键信息可选多行；Enter 提交 / Esc 取消 /
-     多行框 Ctrl+Enter 提交），同样替代 Electron 哑掉的 prompt()；失败时重开并预填。 */
-  function showNodeBox(prefillName, prefillInfo) {
+  /* 点「加节点」→ 画布左上弹出节点表单（agent-teams 卡片：名字必填 + 上一层可选 + 关键信息可选多行；
+     Enter 提交 / Esc 取消 / 多行框 Ctrl+Enter 提交 / IME 守卫 / 失败重开预填含上一层），
+     同样替代 Electron 哑掉的 prompt()。➕ 钮本体属 canvas React 图纸层（canvas:7788-7853），
+     MirrorRender 不画——本表单就是 viewer 侧的加子节点入口（ops-api §2.6 的表单方案）。 */
+  function showNodeBox(prefillName, prefillInfo, prefillParent) {
     var existing = document.getElementById('node-box');
     if (existing) { existing.querySelector('input').focus(); return; }
     var box = document.createElement('div');
     box.id = 'node-box';
-    box.style.cssText = 'position:absolute;top:41px;left:10px;z-index:9;display:flex;flex-direction:column;gap:6px;'
-      + 'background:#1b1d21;border:1px solid #383c44;border-radius:8px;padding:8px;width:300px;'
-      + 'box-shadow:0 6px 16px rgba(0,0,0,.45)';
+    box.className = 'bpv-card';
+    box.style.cssText = 'position:absolute;top:41px;left:10px;z-index:9;width:320px';
+    var 名label = document.createElement('label'); 名label.className = 'bpv-label';
+    名label.textContent = '节点名（必填）';
     var nameInput = document.createElement('input');
     nameInput.id = 'node-name';
+    nameInput.className = 'bpv-input';
     nameInput.value = prefillName != null ? String(prefillName) : '';
     nameInput.maxLength = 60; /* 服务端同口径截断（平台入口:744 长度(名字,60)） */
-    nameInput.placeholder = '节点名（必填，60 字以内）';
+    nameInput.placeholder = '60 字以内';
     nameInput.title = '节点名（必填，60 字以内）';
-    nameInput.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 8px;font:inherit';
+    名label.appendChild(nameInput);
+    var 层label = document.createElement('label'); 层label.className = 'bpv-label';
+    层label.textContent = '上一层（选一个节点＝加子节点）';
+    var parentSel = document.createElement('select');
+    parentSel.id = 'node-parent';
+    parentSel.className = 'bpv-select';
+    parentSel.title = '选一个节点就把新节点接在它后面（加子节点）；不选就加在根层';
+    var 根 = document.createElement('option'); 根.value = ''; 根.textContent = '根层（默认）';
+    parentSel.appendChild(根);
+    var 候选们 = ((currentTree && currentTree.nodes) || []).filter(function (n) {
+      return !n.灰 && !n.队员 && n.待删 == null; /* 官方开加号同款闸（canvas:6709：队员/待删不接） */
+    });
+    for (var i = 0; i < 候选们.length; i++) {
+      var o = document.createElement('option');
+      o.value = String(候选们[i].node_id);
+      o.textContent = 候选们[i].号 + ' ' + (候选们[i].名字 || '');
+      parentSel.appendChild(o);
+    }
+    if (prefillParent != null && String(prefillParent)) parentSel.value = String(prefillParent);
+    层label.appendChild(parentSel);
+    var 述label = document.createElement('label'); 述label.className = 'bpv-label';
+    述label.textContent = '关键信息（可选，多行；节点描述缺省取第一行）';
     var infoArea = document.createElement('textarea');
     infoArea.id = 'node-info';
+    infoArea.className = 'bpv-textarea';
     infoArea.rows = 3;
     infoArea.value = prefillInfo != null ? String(prefillInfo) : '';
     infoArea.maxLength = 20000; /* 服务端同口径截断 */
-    infoArea.placeholder = '关键信息（可选，多行）';
-    infoArea.title = '关键信息（可选，多行；节点描述缺省取其第一行）';
-    infoArea.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 8px;font:inherit;resize:vertical';
-    var row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end';
-    var ok = document.createElement('button'); ok.textContent = '加节点'; ok.title = '确认提交';
-    var cancel = document.createElement('button'); cancel.textContent = '取消'; cancel.title = '取消（Esc）';
-    ok.style.cssText = cancel.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer';
-    row.appendChild(cancel); row.appendChild(ok);
-    box.appendChild(nameInput); box.appendChild(infoArea); box.appendChild(row);
+    infoArea.placeholder = '给这个节点的话';
+    述label.appendChild(infoArea);
+    var foot = document.createElement('div'); foot.className = 'bpv-foot';
+    var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'bpv-btn bpv-btn-primary';
+    ok.textContent = '加节点'; ok.title = '确认提交';
+    var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'bpv-btn';
+    cancel.textContent = '取消'; cancel.title = '取消（Esc）';
+    foot.appendChild(cancel); foot.appendChild(ok);
+    box.appendChild(名label); box.appendChild(层label); box.appendChild(述label); box.appendChild(foot);
     document.body.appendChild(box);
     nameInput.focus();
     var go = function () {
       var name = String(nameInput.value || '').trim();
-      if (!name) { status('要写名字'); nameInput.focus(); return; } /* 空名前端拦下（canvas:2706 同款文案），不发无效请求 */
+      if (!name) { status('要写名字', 'warn'); nameInput.focus(); return; } /* 空名前端拦下（canvas:2706 同款文案），不发无效请求 */
       var info = String(infoArea.value || '').trim();
+      var parent = parentSel.value || null;
       box.remove();
-      void addNode(name, info);
+      void addNode(name, info, parent);
     };
     ok.addEventListener('click', go);
     cancel.addEventListener('click', function () { box.remove(); });
@@ -499,9 +734,417 @@ function status(text) { var el = document.getElementById('status'); if (el) el.t
     });
   }
   document.getElementById('addnode').addEventListener('click', function () {
-    if (!streamProject) { status('先选中一个项目再加节点'); return; }
+    if (!streamProject) { status('先选中一个项目再加节点', 'warn'); return; }
     showNodeBox();
   });
+
+  /* ════ v24 节点操作（契约=docs/blueprint-b2lite-ops-api.md）════
+     全部走 POST /studio/api/platform 同通道（canvas:6597-6598 先例）：200+{ok:true,value} /
+     400+{ok:false,message}（平台入口:1137/:1194-1195）；每个写动作成功后建后即读 loadTree 一次
+     （canvas:6635-6637 动作清单含 开始/暂停/标记/删节点/切版本/改方案/接入独立节点），
+     SSE 帧 0.25-1.25s 后到走 B8 签名去重，SSE 不可用退 5s 轮询兜底——三条更新路径全部复用
+     既有链路，零新增架构层/定时器/连接。ok:false 的 message 原文落状态栏（tone=error）。 */
+  function 刷新操作钮() { /* busy/running 变了重画砖：签里含 操作态（canvas:773），render() 只重建变了的砖 */
+    if (mirror) { try { mirror.render(); } catch (error) { /* 渲染失败不影响操作结果本身 */ } }
+  }
+  function 节点ById(id) {
+    if (!currentTree || id == null) return null;
+    var list = currentTree.nodes || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].node_id) === String(id)) return list[i];
+    return null;
+  }
+  function 找节点(id) { /* onSelect 传来的 id：node_id / 会话号 / '节点:N0' / '外部:N5'（canvas:404 带点处） */
+    if (!currentTree || id == null) return null;
+    var s = String(id);
+    var 号 = s.indexOf('节点:') === 0 ? s.slice(3) : null;
+    var 外号 = s.indexOf('外部:') === 0 ? s.slice(3) : null;
+    var list = currentTree.nodes || [];
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (号) { if (String(n.node_id) === 号) return n; }
+      else if (外号) { if (String(n.号) === 外号) return n; }
+      else if ((n.会话 && String(n.会话) === s) || String(n.node_id) === s) return n;
+    }
+    return null;
+  }
+  /* 平台写：POST {项目, 动作, …}。失败把 message 原文带回（调用方落状态栏），网络/解析失败也不抛。 */
+  async function 平台操作(body) {
+    if (!streamProject) return { ok: false, message: '还没有项目' };
+    try {
+      var resp = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ 项目: streamProject }, body)) });
+      var data = null;
+      try { data = await resp.json(); } catch (parseError) {}
+      if (data && data.ok) return { ok: true, value: data.value };
+      return { ok: false, message: (data && data.message) || ('HTTP ' + resp.status) };
+    } catch (error) { return { ok: false, message: (error && error.message) || String(error) }; }
+  }
+  /* 平台读：GET /studio/api/platform?项目&…（版本表/加节点选项；canvas:6682-6688 平台读 同款） */
+  async function 平台读(query) {
+    if (!streamProject) return { ok: false, message: '还没有项目' };
+    try {
+      var resp = await fetch('/studio/api/platform?' + new URLSearchParams(Object.assign({ 项目: streamProject }, query || {})),
+        { credentials: 'same-origin', cache: 'no-store' });
+      var data = null;
+      try { data = await resp.json(); } catch (parseError) {}
+      if (data && data.ok) return { ok: true, value: data.value };
+      return { ok: false, message: (data && data.message) || ('HTTP ' + resp.status) };
+    } catch (error) { return { ok: false, message: (error && error.message) || String(error) }; }
+  }
+
+  /* ── 启停（ops-api §2.1）：POST {动作: 开始|暂停, 编号}。渲染层 action 枚举 start/stop→
+     POST 动作名映射（canvas:6646）；『开始』自动区分开工/继续（启停:122-124 跑过?继续话:开工话）。
+     busy 防抖：project|编号 去重（canvas:6644-6648 pendingOperations 同款）。 ── */
+  async function operate(number, action) {
+    if (!streamProject) { status('还没有项目', 'warn'); return false; }
+    var key = streamProject + '|' + number;
+    if (busyOps[key]) return false;
+    busyOps[key] = true; 刷新操作钮();
+    status('正在' + (action === 'stop' ? '暂停' : '开始') + ' ' + number + '…', 'running');
+    var 果 = await 平台操作({ 动作: action === 'stop' ? '暂停' : '开始', 编号: number });
+    delete busyOps[key]; 刷新操作钮();
+    if (!果.ok) { status(果.message, 'error'); return false; }
+    var 读好了 = await loadTree(streamProject);
+    if (读好了) status('已' + (action === 'stop' ? '暂停' : '开始') + '：' + number, 'success');
+    return true;
+  }
+  /* ── 标记（ops-api §2.3）：{动作:标记, 编号, 循环:true} 无→黄→红→无三态循环（内核节点:895-899）。
+     只改颜色：不改状态、不叫醒节点、不进收件箱。回值 标记 0/1/2。 ── */
+  async function 标记节点(number) {
+    status('正在标记 ' + number + '…', 'running');
+    var 果 = await 平台操作({ 动作: '标记', 编号: number, 循环: true });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 档 = 果.value && 果.value.标记;
+    var 读好了 = await loadTree(streamProject);
+    if (读好了) status('已标记 ' + number + '：' + (档 === 1 ? '黄色' : 档 === 2 ? '红色' : '无标记'), 'success');
+  }
+  /* ── 顶部条带（ops-api §2.2）：stop all 带 onKill / start all 带 onStart（canvas:640/:653）。
+     服务端无批量动作——客户端循环（canvas:6651-6661 同款过滤），官方 Promise.all 并发发。 ── */
+  async function 全部暂停() {
+    var 们 = ((currentTree && currentTree.nodes) || []).filter(function (n) { return n.状态 === '在做'; });
+    if (!们.length) { status('没有在跑的节点', 'warn'); return; }
+    status('正在暂停 ' + 们.length + ' 个在跑的节点…', 'running');
+    var 果们 = await Promise.all(们.map(function (n) { return operate(String(n.号), 'stop'); }));
+    var 成 = 果们.filter(Boolean).length;
+    status(成 + '/' + 们.length + ' 个节点已发暂停', 成 === 们.length ? 'success' : 'warn');
+  }
+  async function 全部开始() {
+    var 们 = ((currentTree && currentTree.nodes) || []).filter(function (n) {
+      return !n.灰 && (n.状态 === '没开始' || n.状态 === '停了');
+    });
+    if (!们.length) { status('没有停着的节点', 'warn'); return; }
+    status('正在开始 ' + 们.length + ' 个停着的节点…', 'running');
+    var 果们 = await Promise.all(们.map(function (n) { return operate(String(n.号), 'start'); }));
+    var 成 = 果们.filter(Boolean).length;
+    status(成 + '/' + 们.length + ' 个节点已发开始', 成 === 们.length ? 'success' : 'warn');
+  }
+
+  /* ── 删除（ops-api §2.4）：删节点预览 → DOM 确认框 → 删节点（连坐整片、默认入回收站可恢复，
+     内核节点:698 回收:true；在跑的先停，平台入口:859）。确认框文案照官方口径
+     （canvas:4332-4334：移入回收站…可以恢复），别写成不可恢复。 ── */
+  async function 删节点流(number) {
+    if (!streamProject) { status('还没有项目', 'warn'); return; }
+    status('正在查会一起删掉哪些…', 'running');
+    var 果 = await 平台操作({ 动作: '删节点预览', 编号: number });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 预 = 果.value || {};
+    var 行们 = (预.编号们 || []).map(function (号, i) {
+      return { 号: String(号), 名字: (预.名字们 || [])[i] || '' };
+    });
+    var 首 = 行们[0];
+    var 标题 = 首 ? '删除「' + (首.名字 || 首.号) + '」？' : '删除这个节点？';
+    var 说明 = 行们.length > 1
+      ? '它后面的 ' + (行们.length - 1) + ' 个节点会一起移入回收站，正在跑的会先停下。'
+      : '正在跑的话会先停下。移入回收站后可以恢复。';
+    var 项目 = streamProject;
+    var 确认 = await 确认对话(标题, 说明, 行们, '移入回收站', true);
+    if (!确认) return;
+    if (streamProject !== 项目) return; /* 确认框开着时切了项目：放弃（canvas:6669 同款守卫） */
+    status('正在删除 ' + number + '…', 'running');
+    var 删 = await 平台操作({ 动作: '删节点', 编号: number });
+    if (!删.ok) { status(删.message, 'error'); return; }
+    var 编号们 = (删.value && 删.value.编号们) || [number];
+    var 读好了 = await loadTree(streamProject);
+    if (读好了) status('已移入回收站：' + 编号们.join('、') + '（可恢复）', 'success');
+  }
+  /* DOM 确认框（官方 canvas:4356-4378 用 <dialog>+showModal 的同款手法，不依赖 React；
+     样式换 agent-teams 卡）。Esc/取消/close 都回 false；确认钮 danger 色。 */
+  function 确认对话(标题, 说明, 行们, 确认字, 危险) {
+    return new Promise(function (resolve) {
+      var dlg = document.createElement('dialog');
+      dlg.className = 'bpv-dialog';
+      var card = document.createElement('div');
+      card.className = 'bpv-card';
+      card.style.width = 'min(400px, calc(100vw - 32px))';
+      var h = document.createElement('h3'); h.className = 'bpv-title'; h.textContent = 标题;
+      var p = document.createElement('p'); p.className = 'bpv-note'; p.textContent = 说明;
+      card.appendChild(h); card.appendChild(p);
+      if (行们 && 行们.length > 1) {
+        var ul = document.createElement('ul'); ul.className = 'bpv-list';
+        for (var i = 0; i < 行们.length; i++) {
+          var li = document.createElement('li');
+          var b = document.createElement('b'); b.textContent = 行们[i].号;
+          li.appendChild(b); li.appendChild(document.createTextNode(' ' + 行们[i].名字));
+          ul.appendChild(li);
+        }
+        card.appendChild(ul);
+      }
+      var foot = document.createElement('div'); foot.className = 'bpv-foot';
+      var 否 = document.createElement('button'); 否.type = 'button'; 否.className = 'bpv-btn';
+      否.textContent = '取消'; 否.title = '不删（Esc）';
+      var 是 = document.createElement('button'); 是.type = 'button';
+      是.className = 危险 ? 'bpv-btn bpv-btn-danger' : 'bpv-btn bpv-btn-primary';
+      是.textContent = 确认字;
+      foot.appendChild(否); foot.appendChild(是);
+      card.appendChild(foot);
+      dlg.appendChild(card);
+      var 完 = function (值) { try { dlg.close(); } catch (error) {} dlg.remove(); resolve(值); };
+      否.addEventListener('click', function () { 完(false); });
+      是.addEventListener('click', function () { 完(true); });
+      dlg.addEventListener('close', function () { dlg.remove(); resolve(false); }, { once: true });
+      document.body.appendChild(dlg);
+      try { dlg.showModal(); 否.focus(); } catch (error) { dlg.remove(); resolve(false); }
+    });
+  }
+  function pill(text, tone) {
+    var s = document.createElement('span'); s.className = 'bpv-pill';
+    s.setAttribute('data-tone', tone); s.textContent = text;
+    return s;
+  }
+
+  /* ── 版本（ops-api §2.7）：GET ?版本=号 读版本表（平台入口:1085→版本视图:295-307，
+     标题/最后动/在跑 取不到就不给——前端容缺）→ 浮层列表 → POST {动作:切版本, 编号, 第几版}
+     （平台入口:878-883）。官方版本叠是 canvas React 状态机（canvas:6674-6681），viewer 用
+     dialog 浮层替代，别做原地叠卡。 ── */
+  async function 开版本(id) {
+    var node = 节点ById(id);
+    if (!node || node.灰) return;
+    status('正在读 ' + node.号 + ' 的版本…', 'running');
+    var 果 = await 平台读({ 版本: node.号 });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 版本们 = (果.value && 果.value.版本们) || [];
+    if (!版本们.length) { status(node.号 + ' 没有可切的版本', 'warn'); return; }
+    var dlg = document.createElement('dialog');
+    dlg.className = 'bpv-dialog';
+    var card = document.createElement('div');
+    card.className = 'bpv-card';
+    card.style.width = 'min(380px, calc(100vw - 32px))';
+    var h = document.createElement('h3'); h.className = 'bpv-title';
+    h.textContent = node.号 + '「' + (node.名字 || '') + '」的版本';
+    var note = document.createElement('p'); note.className = 'bpv-note';
+    note.textContent = '点一条切到那一版；原来那版在跑就让它后台跑完。';
+    card.appendChild(h); card.appendChild(note);
+    var ul = document.createElement('ul'); ul.className = 'bpv-list bpv-rows';
+    var 首个可点 = null;
+    版本们.forEach(function (版) {
+      var li = document.createElement('li');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      var 号码 = document.createElement('strong'); 号码.textContent = '第 ' + 版.第几版 + ' 版';
+      btn.appendChild(号码);
+      var meta = document.createElement('span'); meta.className = 'bpv-meta';
+      meta.textContent = [版.标题 || '', 版.时间 || ''].filter(Boolean).join(' · ');
+      if (meta.textContent) btn.appendChild(meta);
+      if (版.在跑) btn.appendChild(pill('在跑', 'warn'));
+      if (版.当前) {
+        btn.appendChild(pill('当前', 'running'));
+        btn.disabled = true;
+        btn.title = '现在就在这一版';
+      } else {
+        btn.title = '切到第 ' + 版.第几版 + ' 版';
+        if (!首个可点) 首个可点 = btn;
+        btn.addEventListener('click', function () { void 切版本(node, 版.第几版, dlg); });
+      }
+      li.appendChild(btn);
+      ul.appendChild(li);
+    });
+    card.appendChild(ul);
+    var foot = document.createElement('div'); foot.className = 'bpv-foot';
+    var 关 = document.createElement('button'); 关.type = 'button'; 关.className = 'bpv-btn';
+    关.textContent = '关闭'; 关.title = '关闭（Esc）';
+    关.addEventListener('click', function () { try { dlg.close(); } catch (error) {} });
+    foot.appendChild(关); card.appendChild(foot);
+    dlg.appendChild(card);
+    dlg.addEventListener('close', function () { dlg.remove(); }, { once: true });
+    document.body.appendChild(dlg);
+    try { dlg.showModal(); if (首个可点) 首个可点.focus(); else 关.focus(); } catch (error) { dlg.remove(); }
+  }
+  async function 切版本(node, 第几版, dlg) {
+    try { dlg.close(); } catch (error) {}
+    status('正在切 ' + node.号 + ' 到第 ' + 第几版 + ' 版…', 'running');
+    var 果 = await 平台操作({ 动作: '切版本', 编号: node.号, 第几版: 第几版 });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 读好了 = await loadTree(streamProject);
+    if (读好了) status('已切到第 ' + 第几版 + ' 版：' + node.号, 'success');
+  }
+
+  /* ── 换类型（ops-api §2.8）：POST {动作:改节点, 编号, 类型, 大师}（平台入口:761-797；
+     类型 普通⇄专家，普通大师传空串）。只许还没开工的换（平台入口:767 服务端闸门；
+     官方完整面板含关键信息/模型挑选——第一版只做类型+大师）。专家名单 GET ?加节点=1 的
+     大师们（平台入口:1084/:288 大师行 {名,一句,…}）。 ── */
+  async function 开换类型(id) {
+    var node = 节点ById(id);
+    if (!node || node.灰 || node.队员) return;
+    if (node.状态 !== '没开始') { /* 能换类型 opt 已挡；双保险照官方文案（平台入口:767） */
+      status(node.号 + '「' + (node.名字 || '') + '」已经开工过，不能换类型；要换就新建一个', 'warn');
+      return;
+    }
+    status('正在读可选的自定义节点…', 'running');
+    var 果 = await 平台读({ 加节点: '1' });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 大师们 = (果.value && 果.value.大师们) || [];
+    var dlg = document.createElement('dialog');
+    dlg.className = 'bpv-dialog';
+    var card = document.createElement('div');
+    card.className = 'bpv-card';
+    card.style.width = 'min(360px, calc(100vw - 32px))';
+    var h = document.createElement('h3'); h.className = 'bpv-title';
+    h.textContent = '换类型：' + node.号 + '「' + (node.名字 || '') + '」';
+    card.appendChild(h);
+    var 类型label = document.createElement('label'); 类型label.className = 'bpv-label';
+    类型label.textContent = '类型';
+    var 类型sel = document.createElement('select'); 类型sel.className = 'bpv-select';
+    var 普通项 = document.createElement('option'); 普通项.value = '普通'; 普通项.textContent = '普通';
+    var 专家项 = document.createElement('option'); 专家项.value = '专家'; 专家项.textContent = '专家';
+    类型sel.appendChild(普通项); 类型sel.appendChild(专家项);
+    类型sel.value = node.类型 === '专家' ? '专家' : '普通';
+    类型label.appendChild(类型sel);
+    card.appendChild(类型label);
+    var 大师label = document.createElement('label'); 大师label.className = 'bpv-label';
+    大师label.textContent = '自定义节点（专家要挑一个）';
+    var 大师sel = document.createElement('select'); 大师sel.className = 'bpv-select';
+    for (var i = 0; i < 大师们.length; i++) {
+      var o = document.createElement('option');
+      o.value = String(大师们[i].名 || '');
+      o.textContent = String(大师们[i].名 || '') + (大师们[i].一句 ? ' — ' + 大师们[i].一句 : '');
+      大师sel.appendChild(o);
+    }
+    if (!大师们.length) {
+      var 空 = document.createElement('option'); 空.value = ''; 空.textContent = '（没有可选的自定义节点）';
+      大师sel.appendChild(空); 大师sel.disabled = true;
+    }
+    var 初大师 = String(node.大师 || '');
+    var 有初 = false;
+    for (var j = 0; j < 大师sel.options.length; j++) if (大师sel.options[j].value === 初大师) { 有初 = true; break; }
+    大师sel.value = 有初 ? 初大师 : (大师sel.options.length ? 大师sel.options[0].value : '');
+    大师label.appendChild(大师sel);
+    card.appendChild(大师label);
+    var 说明 = document.createElement('p'); 说明.className = 'bpv-note';
+    说明.textContent = '只许还没开工的节点换类型（当前 ' + (node.类型 || '普通') + '）；换成专家要挑一位自定义节点。';
+    card.appendChild(说明);
+    var foot = document.createElement('div'); foot.className = 'bpv-foot';
+    var 取消 = document.createElement('button'); 取消.type = 'button'; 取消.className = 'bpv-btn';
+    取消.textContent = '取消'; 取消.title = '取消（Esc）';
+    var 换 = document.createElement('button'); 换.type = 'button'; 换.className = 'bpv-btn bpv-btn-primary';
+    换.textContent = '换类型';
+    取消.addEventListener('click', function () { try { dlg.close(); } catch (error) {} });
+    换.addEventListener('click', function () {
+      void 换类型提交(node, 类型sel.value, 大师们.length ? 大师sel.value : '', dlg);
+    });
+    foot.appendChild(取消); foot.appendChild(换);
+    card.appendChild(foot);
+    dlg.appendChild(card);
+    dlg.addEventListener('close', function () { dlg.remove(); }, { once: true });
+    document.body.appendChild(dlg);
+    try { dlg.showModal(); 类型sel.focus(); } catch (error) { dlg.remove(); }
+  }
+  async function 换类型提交(node, 类型, 大师, dlg) {
+    if (类型 === '专家' && !大师) { status('要挑一个自定义节点', 'warn'); return; } /* canvas:2725 同款文案 */
+    var 选的大师 = 类型 === '普通' ? '' : String(大师 || '');
+    if (类型 === (node.类型 || '普通') && 选的大师 === String(node.大师 || '')) {
+      status('还没改什么', 'warn'); return; /* canvas:2735 同款：什么都没改不发请求 */
+    }
+    try { dlg.close(); } catch (error) {}
+    status('正在换 ' + node.号 + ' 的类型…', 'running');
+    var 果 = await 平台操作({ 动作: '改节点', 编号: node.号, 类型: 类型, 大师: 选的大师 });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 读好了 = await loadTree(streamProject);
+    if (读好了) status('已换类型：' + node.号 + ' → ' + 类型 + (选的大师 ? '（' + 选的大师 + '）' : ''), 'success');
+  }
+
+  /* ── 方案项（ops-api §2.5）：改方案 整份重发 + 方案拿掉 纯函数（canvas:4940-4948 平移）。
+     节点们 必须是数组（平台入口:872），截 50 项（平台入口:873）。当前测试项目 0 方案，
+     这些钮不出现属预期。 ── */
+  function 方案Of(号) {
+    var 案们 = (currentTree && currentTree.方案们) || [];
+    for (var i = 0; i < 案们.length; i++) if (String(案们[i].号) === String(号)) return 案们[i];
+    return null;
+  }
+  /* 方案拿掉（canvas:4940-4948 官方纯函数平移）：拿掉一项，接在它后面的改接它原来接的地方。 */
+  function 方案拿掉(节点们, 键) {
+    var 列 = Array.isArray(节点们) ? 节点们 : [];
+    var 它 = null;
+    for (var i = 0; i < 列.length; i++) if (String(列[i].键) === String(键)) { 它 = 列[i]; break; }
+    if (!它) return 列;
+    var 它接 = (它.接在 == null || 它.接在 === '') ? null : String(它.接在);
+    return 列.filter(function (x) { return x !== 它; }).map(function (x) {
+      var x接 = (x.接在 == null || x.接在 === '') ? '' : String(x.接在);
+      if (x接 !== String(键)) return x;
+      var 余 = {};
+      for (var k in x) if (k !== '接在') 余[k] = x[k];
+      return 它接 != null ? Object.assign(余, { 接在: 它接 }) : 余;
+    });
+  }
+  /* 删除钮点到方案灰卡（node_id '方案:号:键'，canvas:7728 同款分流）→ 从方案里拿掉那一项 */
+  async function 拿掉方案项(id) {
+    var node = 节点ById(id);
+    var 案 = node && 方案Of(node.方案);
+    if (!案) return;
+    status('正在从方案里拿掉一项…', 'running');
+    var 果 = await 平台操作({ 动作: '改方案', 号: 案.号, 节点们: 方案拿掉(案.节点们, node.键) });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 读好了 = await loadTree(streamProject);
+    if (读好了) status('已从方案 ' + 案.号 + ' 拿掉一项', 'success');
+  }
+  /* 待删片最上面的『不删了』（canvas:6780-6785）：从方案里撤掉删它的那一项 */
+  async function 不删了(id) {
+    var node = 节点ById(id);
+    var 案 = node && node.待删 != null && 方案Of(node.待删);
+    if (!案) return;
+    var 列 = 案.节点们 || [];
+    var 项 = null;
+    for (var i = 0; i < 列.length; i++) {
+      var 删号 = (列[i].删 == null || 列[i].删 === '') ? '' : String(列[i].删);
+      if (删号 === String(node.号)) { 项 = 列[i]; break; }
+    }
+    if (!项) return;
+    status('正在撤掉方案里删它的那一项…', 'running');
+    var 果 = await 平台操作({ 动作: '改方案', 号: 案.号, 节点们: 方案拿掉(列, 项.键) });
+    if (!果.ok) { status(果.message, 'error'); return; }
+    var 读好了 = await loadTree(streamProject);
+    if (读好了) status('已不删了：' + node.号, 'success');
+  }
+
+  /* ── 点卡开对话（ops-api §2.10 宿主协作）：还没开过会话的先 POST {动作:开对话, 编号} 拿会话
+     （平台入口:870；启停:72-88 回 {会话}；外部节点报『交给外部 agent 的节点没有对话』）→
+     postMessage 给父页 → client.js 转调 ctx.get('uiWorkspace').openSession（同源证据审计 D1:133；
+     blueprint-layout/client.js:11141 同款用法）。postMessage 单向无回执——文案用中性口径
+     『已请求打开对话 N0』，不写『已打开』。外部节点（codex 等）官方只选中不导航——同样只选中。 ── */
+  async function 选节点(id) {
+    var node = 找节点(id);
+    if (!node) return;
+    if (node.灰) { /* 方案灰卡：官方开方案编辑面板（canvas:7718），viewer 无该面板——只给说明 */
+      status('已选中 ' + (node.号 || node.node_id) + '（方案里的待定节点，确认方案后才建出来）', 'warn');
+      return;
+    }
+    var 外部 = node.类型 !== '普通' && node.类型 !== '专家'; /* 台树类型们=普通/专家/外部们（canvas:1700） */
+    var 会话 = node.会话 || null;
+    if (!外部 && !会话) {
+      status('正在为 ' + node.号 + ' 开对话…', 'running');
+      var 果 = await 平台操作({ 动作: '开对话', 编号: node.号 });
+      if (!果.ok) { status(果.message, 'error'); return; }
+      会话 = (果.value && 果.value.会话) || null;
+    }
+    if (外部) { status('已选中 ' + node.号 + '（交给外部 agent 的节点，对话在它自己的程序里）', 'warn'); return; }
+    if (!会话) { status(node.号 + ' 的对话没开成', 'error'); return; }
+    try {
+      window.parent.postMessage({ source: 'blueprint-view', type: 'open-session', session: String(会话) }, location.origin);
+      status('已请求打开对话 ' + node.号, 'success');
+    } catch (error) {
+      status('请求打开对话失败：' + ((error && error.message) || error), 'error');
+    }
+  }
 
   if (!渲染器可用()) status('canvas 包未就绪（MirrorRender 缺失）');
   loadProjects(true);

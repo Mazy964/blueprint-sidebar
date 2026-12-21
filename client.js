@@ -1,6 +1,10 @@
-// Blueprint 侧栏入口（本地集成 2026-12-18；v22 = B2-lite 加固版）。
-// v22（12-21）：本文件零逻辑改动——12-21 热修①②③与 v22 修复全部落在 viewer.html/index.js，
-//   仅同步三件套版本号消除注释漂移（review-1221 F3）。
+// Blueprint 侧栏入口（本地集成 2026-12-18；v23 = 节点操作里程碑配套）。
+// v23（12-21 writer，t2，契约=blueprint-b2lite-ops-api.md §2.10 最小协议）：apply 内加 window
+//   message 监听，转发 viewer iframe（同源，审计 D1:133）postMessage 的 {source:'blueprint-view',
+//   type:'open-session', session} → ctx.get('uiWorkspace').openSession(session)
+//   （blueprint-layout/client.js:11141 同款用法；守卫探测，取不到只 diag 不抛——viewer 状态栏
+//   用中性口径『已请求打开对话』，是否真切过去由宿主决定）；dispose 里 removeEventListener
+//   （C3 约定顺带清理）。架构链（标签→iframe→viewer）一行不动。
 // 铁律：画布崩只死右栏标签格，DSH 主界面永远可用
 // （三层隔离：本文件 Boundary + iframe 承载 + 服务端 try-catch）。
 // 架构（授权基线 blueprint-b2lite-mandate.md，一行不可动）：
@@ -99,6 +103,17 @@ window.__ModuleLoader__.load({
       inject: ["slots"],
       apply(ctx) {
         ctxRef = ctx;
+        // v23：viewer 的『点卡开对话』导航转发（ops-api §2.10；postMessage 单向无回执）。
+        const onOpenSession = e => {
+          const d = e && e.data;
+          if (!d || d.source !== "blueprint-view" || d.type !== "open-session" || !d.session) return;
+          try {
+            const ws = ctxRef && typeof ctxRef.get === "function" ? ctxRef.get("uiWorkspace") : null;
+            if (ws && typeof ws.openSession === "function") ws.openSession(String(d.session));
+            else diag("open-session-unavailable", "uiWorkspace 服务不可用（宿主未提供）", "");
+          } catch (error) { diag("open-session-fail", error && error.message, error && error.stack); }
+        };
+        window.addEventListener("message", onOpenSession);
         try {
           ctx.inject(["sidebarRightTabs"], scope => {
             try {
@@ -127,7 +142,7 @@ window.__ModuleLoader__.load({
           }, "blueprint-sidebar: guide action");
         } catch (error) { diag("guide-effect-error", error && error.message, error && error.stack); }
         // C3：宿主按 index.js 同款约定在插件卸载时调用；即便不调用也只是多一个空引用
-        return () => { ctxRef = null; };
+        return () => { window.removeEventListener("message", onOpenSession); ctxRef = null; };
       }
     };
   }
