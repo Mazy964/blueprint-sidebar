@@ -15,22 +15,35 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
 右栏「更多」菜单 Blueprint 入口（sidebarRightTabs.guide）
   └→ 右栏标签（sidebar.right.pane.tab，Boundary 兜底）
        └→ iframe /blueprint-view/（本插件服务端路由）
-            └→ viewer 页
-                 ├─ 桩加载 @wbohui123/blueprint-canvas（拿到 window.MirrorRender + 台树手术暴露）
-                 ├─ 只读画布渲染（MirrorRender）+ 新建项目 / 加节点（POST /studio/api/platform）
-                 └─ SSE 实时更新（blueprint.tree 帧，断线退轮询）
+            └→ viewer.html（桩加载 canvas 包 → window.MirrorRender + 台树）
+                 ├─ 画布渲染（MirrorRender）+ 项目/节点/操作（POST /studio/api/platform）
+                 ├─ 页内模块 assets/viewer-ops2.js（节点信息面板/接入）
+                 ├─ 页内模块 assets/viewer-nav.js（bp-nav: 会话↔砖 联动）
+                 └─ SSE 实时（blueprint.tree 帧，断线退 5s 轮询）
 ```
 
 **崩溃隔离三层**：iframe（页面级）+ React 错误边界 + 服务端 try/catch。
 
+## 功能
+
+- **画布**：MirrorRender 渲染台树、平移/缩放/适配、项目下拉（测试项目…）、新建项目
+- **加节点**：顶栏「加节点」→ 页内表单（名字 / 上一层 / 关键信息 / **模型 / 思考强度**）
+  - 模型目录走 `POST /studio/api/rpc {method:'llm.models'}`；有档位（efforts）的模型必须显式选一档（否则节点会话报「请选择此节点的思考强度」）
+- **节点砖操作**：启停（开始/暂停）、标记（黄→红→无 三态）、删除（回收站口径预览）、版本浮层、换类型、接到节点（接入独立节点）
+- **对节点说**：选节点 → 说一句话 → POST 平台入口 → 宿主切到该节点会话 → 完成后**缩略上砖**（节点最新一句话）
+- **节点信息面板**（viewer-ops2）：等你什么 / parent / segments / list，可点跳转
+- **导航联动**（viewer-nav，bp-nav v1）：砖带 → 宿主主视图切会话；宿主切会话 → 对应砖 `.sel` 高亮（重渲染后重打）
+- **UI**：agent-teams 设计语言（`--at-*` 令牌 = DSH 主题 `--dsw-alias-*` 经同源 body 镜像 + color-mix 派生；深浅主题跟随）
+- **实时**：单条共享 SSE（blueprint.tree 帧）+ 5s 轮询兜底 + 写后即读
+
 ## 安装
 
-1. 本目录四件套复制到 `<profile>/local-plugins/blueprint-sidebar-entry/`（DSH 桌面版 profile 即
-   `%USERPROFILE%\.dsh\profiles\desktop`）；
+1. 仓库文件复制到 `<profile>/local-plugins/blueprint-sidebar-entry/`（DSH 桌面版 profile 即
+   `%USERPROFILE%\.dsh\profiles\desktop`）——需要 `index.js` `viewer.html` `client.js` `package.json` + `assets/`（2 个页内模块）
 2. profile 的 `package.json` 加依赖：`"blueprint-sidebar-entry": "file:local-plugins/blueprint-sidebar-entry"`
    并跑一次 `pnpm add`，然后把 `node_modules/blueprint-sidebar-entry` 换成指向 local-plugins 源目录的
-   **junction**（见下"坑"第 1 条）；
-3. profile 的 `cordis.patch.yml` 加（同时在插件层禁掉官方整页接管）：
+   **junction**（见下“坑”第 1 条）
+3. profile 的 `cordis.patch.yml` 加（同时在插件层禁掉官方整页接管）:
 
    ```yaml
    - id: blueprint-layout
@@ -41,6 +54,13 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
    ```
 
 4. 重启 DSH。
+
+## 使用
+
+- 右栏「更多」→「Blueprint」→ 选项目 → 画布出现。
+- 顶栏：`项目▾` / `适配` / `刷新` / `新建项目` / `加节点` / `对节点说`。
+- 砖上钮：接到节点 / 换类型 / 删除节点 / 标记 / 启动节点；顶部条带：Stop All / Start All。
+- 服务端代码（index.js）或 client.js 有改动 → **重启 DSH**；viewer.html / assets 是按请求现读 → 重开标签即可。
 
 ## 踩过的坑（都在代码注释里有对应标记）
 
@@ -54,20 +74,31 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
    `renderSlot` 只注入给声明 children 的注册。想在外壳内手挂画布组件是死路（三次实测）。
 5. **`/studio/` 会 302 到应用根**——iframe 嵌套自举直接崩外壳。必须自挂独立路由。
 6. 服务端代码（index.js）改动需**重启 DSH** 才生效；viewer.html 是按请求现读的，重开标签即可。
+7. **DSW 的 `--dsw-alias-*` 定义在 `body`**（不是 documentElement）——主题令牌镜像必须读 `parent.document.body`。
+8. **节点会话缺「思考强度」就报错**：模型有 efforts 无 defaultEffort 时必须显式选档（`模型.js:26`）——加节点带 `模型:{provider,model,reasoningEffort}`。
+9. **服务端项目表有 8s TTL 缓存**——建项目后立刻回查会拿到旧空表；viewer 恒带 `?fresh=1`，建后直接注入下拉选中。
+10. **UIA `ExpandCollapse` 会话树 TreeItem 会崩 DSH renderer**（2/2 复现，DSH 自身 bug，非本插件）——自动化时避开该动作。
 
 ## 目录
 
-- `index.js` —— 服务端：`/blueprint-view` 路由、canvas 包手术（内存副本暴露台树）、项目扫描
-- `viewer.html` —— 画布页：桩加载、MirrorRender、新建项目/加节点、SSE、平移缩放
-- `client.js` —— DSH 客户端：右栏标签注册 + iframe body
-- `docs/` —— 开发过程全档案（架构评审、审计、修复对照、API 取证、验证操作卡）
+- `index.js` —— 服务端：`/blueprint-view` 路由（viewer / canvas.js 手术版 / api / assets 静态）
+- `viewer.html` —— 画布页（v27）：桩加载、MirrorRender、项目/节点/操作/对节点说、SSE、UI 令牌镜像
+- `client.js` —— DSH 客户端：右栏标签注册 + iframe body + bp-nav 消息桥 / 会话联动订阅
+- `assets/viewer-ops2.js` —— 节点信息面板 / 接入对话框
+- `assets/viewer-nav.js` —— bp-nav v1：开会话 / session-selected 高亮
+- `docs/` —— 开发全档案：架构评审、审计、取证、审查、验证操作卡（见 docs/README.md 索引）
+- `CHANGELOG.md` —— 版本时间线（v19 → v27）
 
-## 状态
+## 状态 / 路线图
 
 - [x] 右栏入口/标签/崩溃隔离
 - [x] 只读画布渲染（含 .bpc 作用域修复）
-- [x] 新建项目、加节点（N0 已实测上画布）
-- [ ] 节点砖交互（启停/标记/删除——API 取证进行中，完成后归档 docs/）
+- [x] 新建项目、加节点、节点操作（启停/标记/删除/版本/换类型/接到节点/对节点说）
+- [x] 节点信息面板 / 导航联动 / 高亮 / 缩略上砖 / 主题跟随
+- [x] 思考强度闸门 P0（v27：加节点表单 模型+档位 下拉）
+- [ ] 已有节点补设档位（改节点 模型）—— N0–N3 仍无档位（对节点说仍报闸门错）
+- [ ] M3 画布完整度：加节点表单类型/大师、收件箱/等节点、方案灰卡
+- [ ] M4 工程化：release notes、可安装性（他人可装）、市场就绪
 - [x] 长期方向：等 blueprint 作者适配 DSH 0.3 后可切回官方整页形态，本插件即退役
 
 ## License
