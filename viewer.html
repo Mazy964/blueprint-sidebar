@@ -101,6 +101,9 @@
      defer＝在内联主脚本全部执行完之后才跑，模块可直接挂 window 上的 viewer 全局） -->
 <script defer src="/blueprint-view/assets/viewer-ops2.js" onerror="/* ops2 模块未合并：静默 */"></script>
 <script defer src="/blueprint-view/assets/viewer-nav.js" onerror="/* nav 模块未合并：静默 */"></script>
+<script defer src="/blueprint-view/assets/viewer-questionnaire.js" onerror="/* P1 模块未合并：静默 */"></script>
+<script defer src="/blueprint-view/assets/viewer-planreview.js" onerror="/* P1 模块未合并：静默 */"></script>
+<script defer src="/blueprint-view/assets/viewer-drag.js" onerror="/* P1 模块未合并：静默 */"></script>
 <style>
   /* v25：存量元素换装 agent-teams 设计语言（令牌=下方 --at-* 块+第一段内联 script 的镜像）。
      页面底 --at-canvas-bg（radial 双光斑+bg-base 渐变）；顶栏 sticky 玻璃条；控件 pill/recessed。 */
@@ -614,6 +617,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       sse.onmessage = function (event) {
         try {
           var frame = JSON.parse(event.data);
+          try { window.dispatchEvent(new CustomEvent('bpv-frame', { detail: frame })); } catch (e) {}
           var key = frame.项目 || frame.root;
           if (frame.type === 'blueprint.tree' && key === streamProject) {
             var raw = 树Of(frame);
@@ -1707,6 +1711,10 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     if (!streamProject) { status('先选中一个项目', 'warn'); return; }
     开收件箱();
   });
+  /* v33（P1 模块化预备）：页内模块宿主接口（assets 里的 问卷/方案审核/拖节点 模块用）。
+     getTree 当前台树 · getProject · 平台操作(body) 自动带项目 · loadTree · status。无新状态。 */
+  window.BpvHost = { getTree: function () { return currentTree; }, getProject: function () { return streamProject; },
+    平台操作: 平台操作, loadTree: loadTree, status: status };
   if (!渲染器可用()) status('canvas 包未就绪（MirrorRender 缺失）');
   loadProjects(true);
 })();
