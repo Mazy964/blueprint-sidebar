@@ -1,3 +1,7 @@
+## M4 工程化（2026-12-21）
+- install.ps1：复制文件 + 建 junction + 检查 profile 配置（不跑 pnpm）。
+- LICENSE（MIT）。
+
 # CHANGELOG
 
 Blueprint Sidebar（DSH 右栏 Blueprint 插件）版本时间线。版本号 = viewer.html 头注释的版次。

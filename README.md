@@ -38,6 +38,9 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
 
 ## 安装
 
+**一键脚本**：`pwsh -File install.ps1`（复制文件到 `local-plugins` + 建 node_modules junction + 检查 profile 两处配置；**不跑 pnpm**——坑 1）。
+手工步骤同下：
+
 1. 仓库文件复制到 `<profile>/local-plugins/blueprint-sidebar-entry/`（DSH 桌面版 profile 即
    `%USERPROFILE%\.dsh\profiles\desktop`）——需要 `index.js` `viewer.html` `client.js` `package.json` + `assets/`（2 个页内模块）
 2. profile 的 `package.json` 加依赖：`"blueprint-sidebar-entry": "file:local-plugins/blueprint-sidebar-entry"`
@@ -98,7 +101,7 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
 - [x] 思考强度闸门 P0（v27：加节点表单 模型+档位 下拉）
 - [x] 已有节点补设档位（v28「设档位」表单 → 改节点 模型；N1 实测闸门开、缩略「好了」上砖）
 - [ ] M3 画布完整度：~~加节点表单类型/大师~~（v29）、~~收件箱面板~~（v30）、等节点、方案灰卡
-- [ ] M4 工程化：release notes、可安装性（他人可装）、市场就绪
+- [ ] M4 工程化：~~可安装脚本 install.ps1~~ ✓、LICENSE ✓、CHANGELOG ✓；市场就绪待做
 - [x] 长期方向：等 blueprint 作者适配 DSH 0.3 后可切回官方整页形态，本插件即退役
 
 ## License
