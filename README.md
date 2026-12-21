@@ -27,7 +27,9 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
 ## 功能
 
 - **画布**：MirrorRender 渲染台树、平移/缩放/适配、项目下拉（测试项目…）、新建项目
-- **加节点**：顶栏「加节点」→ 页内表单（名字 / 上一层 / 关键信息 / **模型 / 思考强度**）
+- **加节点**：顶栏「加节点」→ 页内表单（名字 / 上一层 / 关键信息 / **模型 / 思考强度** / 类型（普通·专家）/ 自定义节点（大师））
+- **设档位**（v28）：顶栏「设档位」→ 给已有节点补设模型/思考强度（改节点 → 模型；可清空回跟项目）
+- **收件箱**（v30）：顶栏「收件箱」→ 待你收件列表（答/定/看）+ 总管；点条目→对节点说预选
   - 模型目录走 `POST /studio/api/rpc {method:'llm.models'}`；有档位（efforts）的模型必须显式选一档（否则节点会话报「请选择此节点的思考强度」）
 - **节点砖操作**：启停（开始/暂停）、标记（黄→红→无 三态）、删除（回收站口径预览）、版本浮层、换类型、接到节点（接入独立节点）
 - **对节点说**：选节点 → 说一句话 → POST 平台入口 → 宿主切到该节点会话 → 完成后**缩略上砖**（节点最新一句话）
@@ -85,12 +87,12 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
 ## 目录
 
 - `index.js` —— 服务端：`/blueprint-view` 路由（viewer / canvas.js 手术版 / api / assets 静态）
-- `viewer.html` —— 画布页（v27）：桩加载、MirrorRender、项目/节点/操作/对节点说、SSE、UI 令牌镜像
+- `viewer.html` —— 画布页（v31）：桩加载、MirrorRender、项目/节点/操作/对节点说、SSE、UI 令牌镜像
 - `client.js` —— DSH 客户端：右栏标签注册 + iframe body + bp-nav 消息桥 / 会话联动订阅
 - `assets/viewer-ops2.js` —— 节点信息面板 / 接入对话框
 - `assets/viewer-nav.js` —— bp-nav v1：开会话 / session-selected 高亮
 - `docs/` —— 开发全档案：架构评审、审计、取证、审查、验证操作卡（见 docs/README.md 索引）
-- `CHANGELOG.md` —— 版本时间线（v19 → v27）
+- `CHANGELOG.md` —— 版本时间线（v19 → v31）
 
 ## 状态 / 路线图
 
