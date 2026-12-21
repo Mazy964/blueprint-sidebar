@@ -5,7 +5,7 @@
      .ngbrick box-shadow none；.bhead 顶两角 / .bfoot 底两角 = radius-md - 1px 配套圆角。
    ⚠ 设计 §3.2/§3.3 的「#stage .nbrick 是 0-1-1、低于 .nbrick.o-ask 0-2-0」算式不成立（#=ID，实为 1-1-0）：
    照抄会压掉 .nbrick.o-ask/o-stop 呼吸环、o-idle none、is-marked 等既有 box-shadow（Z2 破坏；Chrome 实测）。
-   本实现按设计意图改用 :where(#stage) .nbrick = (0,1,0)：同特异度晚注入赢基类；状态/置顶/标记类 (0,2,0+) 
+   本实现按设计意图改用 :where(#stage) .nbrick = (0,1,0)：同特异度晚注入赢基类；状态/置顶/标记类 (0,2,0+)
    仍赢 → ask/stop 呼吸环、idle 压平、is-marked 等语义保留。详见 CSS 首注。
    只加 radius+shadow；**绝不加 overflow:hidden**（.xtag 外部角标 top:-9px 半露砖外会被切）；
    不动 border/background/transform/hover；.nknot 是 #stage 兄弟不受影响。深浅主题走既有 --at-radius-md /
