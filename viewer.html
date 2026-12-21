@@ -455,7 +455,12 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     });
     mirror = window.MirrorRender({
       stage: stage, wires: wires,
-      节点样式: '顶栏右签', 子树折叠: false,
+      节点样式: '顶栏右签', 子树折叠: true, /* P4·O：打开 MirrorRender 内置子树折叠（设计 §2-1） */
+      /* P4·O：折叠态本机记 —— 与 assets/viewer-collapse.js 读同一批键 blueprint.fold|<项目>（设计 §2-2） */
+      记: {
+        get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+        set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+      },
       /* ── v24 节点操作接线（回调形状=canvas:7694-7728 官方宿主接线；见文件头 v24 注释）── */
       节点操作态: function (_会话, node) { /* canvas:7699-7700：不传它启停钮恒 disabled（canvas:847） */
         return { running: node ? node.状态 === '在做' : undefined,
@@ -481,11 +486,12 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       onAttachIndependent: window.BpvOps2 ? window.BpvOps2.ops.onAttachIndependent : undefined,
       onOpenProfile: window.BpvOps2 ? window.BpvOps2.ops.onOpenProfile : undefined,
       /* 官方同名回调里 viewer 无对应宿主能力/数据，维持 no-op（ops-api §0 结尾清单：
-         onPulse/onOpenDoc 旧数据不在新树、onLocateStatus 全局定位、onRefold 子树折叠已关、
-         onGlobalModel 树无字段）；插槽 onOpenPlugins 仍不传——需 canvas 左窗框架（ops-api §2.11），
-         钮不画（canvas:819）。 */
+         onPulse/onOpenDoc 旧数据不在新树、onLocateStatus 全局定位、onGlobalModel 树无字段）；
+         P4·O：onRefold 接折叠后重取景（requestAnimationFrame(fit)；v1 整图 fit，不做上游的屏幕不动动画）；
+         插槽 onOpenPlugins 仍不传——需 canvas 左窗框架（ops-api §2.11），钮不画（canvas:819）。 */
       onPulse: function () {}, onOpenDoc: function () {},
-      onLocateStatus: function () {}, onRefold: function () {}, onGlobalModel: function () {},
+      onLocateStatus: function () {}, onGlobalModel: function () {},
+      onRefold: function () { requestAnimationFrame(fit); },
       /* v32（等节点盲验发现）：是台树 = Array.isArray(宿主?.框们)（canvas:570）——不传「排布」就永 false，
          用状态标（canvas:860）为 false → 状态词（等 N0 / 待确认 …）不渲染，只有 ⏸/! 符号。
          照官方宿主（canvas:7704-7710）传 排布(vis, 尺) → __BpView.排台树(vis, 尺, 规格, 连线们)
