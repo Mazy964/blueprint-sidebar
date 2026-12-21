@@ -49,6 +49,13 @@
      静默容错；defer 保证在内联主脚本之后执行）。顺修 t5 审查两低级项：F1 父页
      MutationObserver 补 pagehide disconnect（B5 资源纪律）；F2 换类型失败不再先关表单——
      原地保留选择可改可重试（F6 语义）+提交中禁用按钮防双发。
+     v25.1（12-21 writer，t9 修订=t6 打回闭环，契约=docs/blueprint-b2lite-review-modules.md）：
+     ①补 --at-surface-sticky 令牌定义（浅=bg-base 84%、深=bg-layer-1 86%，agent-teams 口径）——
+     v25 引用漏定义致顶栏玻璃条底色无效值退透明（t6 §2 必修中级项）；②ensureMirror 内按 t6 §3.2
+     定稿接线 BpvOps2.register（口径 A：getProject/getTree 传函数式 + 平台操作/loadTree/status/
+     节点ById）+ MirrorRender opts 增 onAttachIndependent/onOpenProfile（BpvOps2.ops 取用，
+     模块缺席时不传→canvas:835/:809 条件不满足即不画）——三分支合并后 ops2 全亮；不删了维持
+     v24 内联实现（t5 已审，t6 裁定二选一非必改）。
      index.js 本轮未动（仍 v22）；client.js v23（收 open-session postMessage 转调宿主导航）。 -->
 <html lang="zh">
 <head>
@@ -117,6 +124,7 @@
     --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 92%, transparent);
     --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #202228) 82%, transparent);
     --at-surface-recessed: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 5%, color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 74%, var(--dsw-alias-bg-module-platform, #202228)));
+    --at-surface-sticky: color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 84%, transparent);
     --at-border-glass: color-mix(in srgb, var(--dsw-alias-label-primary-inverted, #d7dade) 92%, var(--dsw-alias-border-l2, #2a2d33));
     --at-border-subtle: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 13%, var(--dsw-alias-border-l2, #2a2d33));
     --at-specular-top: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary-inverted, #d7dade) 96%, transparent);
@@ -144,6 +152,7 @@
     --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1b1d21) 96%, var(--dsw-alias-bg-module-platform, #202228));
     --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #202228) 82%, transparent);
     --at-surface-recessed: color-mix(in srgb, var(--dsw-alias-bg-base, #141518) 76%, var(--dsw-alias-bg-module-platform, #202228));
+    --at-surface-sticky: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1b1d21) 86%, transparent);
     --at-border-glass: color-mix(in srgb, var(--dsw-alias-label-primary, #d7dade) 12%, var(--dsw-alias-border-l2, #2a2d33));
     --at-border-subtle: var(--dsw-alias-border-l2, #2a2d33);
     --at-specular-top: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary, #d7dade) 7%, transparent);
@@ -381,6 +390,14 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   function ensureMirror() {
     if (mirror) return mirror;
     if (!渲染器可用()) { status('MirrorRender 未定义（canvas 包加载失败，见控制台）'); return null; }
+    /* v25.1（t6 §3.2 接线定稿，口径 A）：点亮 mod/ops2 模块——register 存函数式 api 表
+       （getProject/getTree 传函数：切项目/树重渲染后取值都是新鲜的，免重注册）；defer 模块
+       在本函数首渲染前已执行完毕，模块缺席（未合并分支 404 静默）时跳过，零影响。 */
+    if (window.BpvOps2) window.BpvOps2.register({
+      getProject: function () { return streamProject; },
+      getTree: function () { return currentTree; },
+      平台操作: 平台操作, loadTree: loadTree, status: status, 节点ById: 节点ById
+    });
     mirror = window.MirrorRender({
       stage: stage, wires: wires,
       节点样式: '顶栏右签', 子树折叠: false,
@@ -404,9 +421,14 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       onOpenVersions: function (id) { void 开版本(String(id)); },
       onSwitchType: function (id) { void 开换类型(String(id)); },
       onSelect: function (id) { void 选节点(id); },
+      /* v25.1（t6 §3.2）：接入/信息面板两钮由 mod/ops2 模块提供（BpvOps2.ops）——模块缺席
+         （未合并分支）时传 undefined，canvas:835/:809 条件不满足即不画；不删了维持 v24 内联实现。 */
+      onAttachIndependent: window.BpvOps2 ? window.BpvOps2.ops.onAttachIndependent : undefined,
+      onOpenProfile: window.BpvOps2 ? window.BpvOps2.ops.onOpenProfile : undefined,
       /* 官方同名回调里 viewer 无对应宿主能力/数据，维持 no-op（ops-api §0 结尾清单：
          onPulse/onOpenDoc 旧数据不在新树、onLocateStatus 全局定位、onRefold 子树折叠已关、
-         onGlobalModel 树无字段）；onOpenPlugins/onAttachIndependent 干脆不传——钮不画（canvas:819/:835）。 */
+         onGlobalModel 树无字段）；插槽 onOpenPlugins 仍不传——需 canvas 左窗框架（ops-api §2.11），
+         钮不画（canvas:819）。 */
       onPulse: function () {}, onOpenDoc: function () {},
       onLocateStatus: function () {}, onRefold: function () {}, onGlobalModel: function () {}
     });
