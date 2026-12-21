@@ -800,7 +800,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
      （B3/B4 同构：先 HTTP 层再语义层，message 原文落状态栏）。POST 成功后立即重读一次树
      （canvas:6637 先例，确定性优先不等 SSE）；SSE 帧 0.25–1.25s 后到走 B8 签名去重两路不冲突，
      SSE 不可用时 5s 轮询兜底——三条更新路径全部复用既有链路，零新增架构层/定时器/连接。 */
-  async function addNode(name, info, parent, 模型, 类型, 大师) {
+  async function addNode(name, info, parent, 模型, 类型, 大师, 继承上下文) {
     var project = streamProject;
     if (!project) { status('先选中一个项目再加节点', 'warn'); return; }
     status('正在加节点…', 'running');
@@ -811,6 +811,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     if (模型) body.模型 = 模型; /* v27（t20 P0）：节点自己的模型/思考强度 → 平台入口:670 设节点模型 */
     if (类型) body.类型 = 类型; /* v29：普通/专家（平台入口:744 类型:要.类型||'普通'） */
     if (大师) body.大师 = 大师; /* v29：专家＝自定义节点名（平台入口:744 专家:要.大师||null） */
+    if (继承上下文 && parent) body.继承上下文 = true; /* P4·P（t76）：勾选时带上；平台入口:740 要继承 = 继承上下文===true && 上一层非空 && 新节点非外部类型 */
     var 果 = await 平台操作(body);
     if (!果.ok) {
       status('加节点失败：' + 果.message, 'error');
@@ -818,9 +819,12 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       return;
     }
     var nodeNo = (果.value && 果.value.编号) || '';
+    var 继承了 = 继承上下文 ? !!(果.value && 果.value.继承了) : null; /* P4·P（t76）：不继承时字段不存在；false=上一层没会话/没跑完/外部，节点照建 */
     var 读好了 = await loadTree(project); /* 建后即读；读失败时其错误文案不被下面的成功文案覆盖 */
     if (读好了 && current && current.key === project) {
-      status('已加节点：' + (nodeNo ? nodeNo + ' ' : '') + name + (parent ? '（接在 ' + parent + ' 后面）' : ''), 'success');
+      status('已加节点：' + (nodeNo ? nodeNo + ' ' : '') + name
+        + (parent ? '（接在 ' + parent + ' 后面）' : '')
+        + (继承上下文 ? '（继承上下文：' + (继承了 ? '已继承' : '未继承') + '）' : ''), 'success'); /* P4·P（t76） */
     }
   }
   /* 点「加节点」→ 画布左上弹出节点表单（agent-teams 卡片：名字必填 + 上一层可选 + 关键信息可选多行；
@@ -987,8 +991,11 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
         选模型 = { provider: 分[0], model: 分[1] };
         if (档) 选模型.reasoningEffort = 档;
       }
+      /* P4·P（t76）：继承上下文勾选（BpvInherit.want 只在 上一层非空且父非外部、可见且勾选 时 true；模块缺席即 false）。
+         必须在 box.remove() 之前读（want 同步时 box 还在才能看勾选）。 */
+      var 继承 = !!(window.BpvInherit && typeof window.BpvInherit.want === 'function' && window.BpvInherit.want());
       box.remove();
-      void addNode(name, info, parent, 选模型, 类型, 大师);
+      void addNode(name, info, parent, 选模型, 类型, 大师, 继承);
     };
     ok.addEventListener('click', go);
     cancel.addEventListener('click', function () { box.remove(); });
