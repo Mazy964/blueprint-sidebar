@@ -1,8 +1,12 @@
-/* Blueprint 侧栏 viewer·Hero KPI 条（P6·X，assets/viewer-hero.js，window.BpvHero v1，2026-12-22 writer-ds，t113）。
+/* Blueprint 侧栏 viewer·Hero KPI 条（P6·X，assets/viewer-hero.js，window.BpvHero v1，2026-12-22 writer-ds，t113；t121 修）。
    契约 = docs/p7-hero-design.md（t110）；v38 挂载点 viewer.html:124，defer，404 静默。
-   纯新增、零共享改动：1×style#bpv-hero-style + #viewport 内 #bpv-hero（4 卡 grid + chevron toggle）。
+   t121 修：① 监听 bpv-frame（+ window load 兜底）走既有 queueMicrotask 去抖，树异步/SSE 到达后刷新；
+   ② hero 改挂 document.body（fixed，top = --bpv-hf-top + 8）并用 ResizeObserver 测高写 --bpv-hero-h；
+      body > #viewport { top: calc(--bpv-hf-top + --bpv-hero-h + 16px) } 给 hero 让出真布局空间
+      （高特异度压过 headerfit 的 #viewport top，不改 headerfit 文件；16px = 上下各 8px 留白）。
    数据 = 纯 BpvHost.getTree() 现算；只数真实节点（!灰 && !队员），按 6 态分桶。
-   触发 = 初始化 + BpvHero.refresh() + document click 捕获 → queueMicrotask 合并刷新；零网络/轮询/定时器/观察器。
+   触发 = 初始化 + BpvHero.refresh() + document click 捕获 + bpv-frame + window load → 排刷新 queueMicrotask；
+   无网络/轮询/定时器；只 1 个量 hero 高的 ResizeObserver。
    折叠 = 会话级（不写本机存储）；全 createElement/textContent；theme token 全走 --at-* / --dsw-alias-*。 */
 (function () {
   'use strict';
@@ -20,6 +24,7 @@
   var 引 = null;
   var 折叠 = false;
   var 排着 = false;
+  var 占位观 = null;
 
   function 警(text) { try { console.warn('[bpv-hero] ' + text); } catch (e) { } }
   function 要素(tag, cls, text) {
@@ -33,10 +38,11 @@
     try {
       if (document.getElementById('bpv-hero-style')) return;
       var CSS = [
-        '.bpv-hero { position:absolute; top:8px; left:8px; right:8px; z-index:5; display:flex; gap:8px; align-items:stretch; box-sizing:border-box; cursor:default;',
+        '.bpv-hero { position:fixed; top:calc(var(--bpv-hf-top, 37px) + 8px); left:8px; right:8px; z-index:5; display:flex; gap:8px; align-items:stretch; box-sizing:border-box; cursor:default;',
         '  padding:8px 10px; border:1px solid var(--at-border-glass); border-radius:var(--at-radius-card);',
         '  background: var(--at-surface-hero, linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-bg-base,#1b1d21) 94%, transparent) 0%, color-mix(in srgb, var(--dsw-alias-state-business-primary,#4c6ef5) 8%, var(--dsw-alias-bg-base,#1b1d21)) 100%));',
         '  box-shadow: var(--at-shadow-hero, 0 14px 34px -12px color-mix(in srgb, var(--dsw-alias-state-business-primary,#4c6ef5) 22%, transparent), 0 2px 8px -2px color-mix(in srgb, var(--dsw-alias-label-primary,#a7adb8) 5%, transparent), var(--at-specular-top)); }',
+        'body > #viewport { top: calc(var(--bpv-hf-top, 37px) + var(--bpv-hero-h, 0px) + 16px); }',
         '.bpv-hero-grid { flex:1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; min-width:0; }',
         '.bpv-hero-tile { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; padding:8px 11px;',
         '  border:1px solid var(--at-border-glass); border-radius:14px; background:var(--at-surface-strong); box-shadow:var(--at-shadow-sm); }',
@@ -167,8 +173,7 @@
     /* 顶栏之外：条内 pointerdown 不冒到 #viewport 的 pan（viewer.html:716；与 viewer-home 同手法） */
     根.addEventListener('pointerdown', function (e) { try { e.stopPropagation(); } catch (err) { } });
 
-    var vp = document.getElementById('viewport');
-    if (vp) vp.appendChild(根);
+    document.body.appendChild(根); /* t121：移出 #viewport，固定占位（见 .bpv-hero top 与 body > #viewport） */
     同步折叠();
   }
 
@@ -180,6 +185,15 @@
     引.toggle.setAttribute('aria-label', 折叠 ? '展开 KPI 条' : '收起 KPI 条');
     引.toggle.title = 折叠 ? '展开 KPI 条' : '收起 KPI 条';
     引.chev.textContent = 折叠 ? '▸' : '▾';
+    同步占位();
+  }
+
+  function 同步占位() {
+    if (!根) return;
+    try {
+      var h = Math.ceil(根.getBoundingClientRect().height);
+      document.documentElement.style.setProperty('--bpv-hero-h', Math.max(0, h) + 'px');
+    } catch (e) { 警('同步 --bpv-hero-h 失败：' + ((e && e.message) || e)); }
   }
 
   function 更新(c) {
@@ -208,6 +222,7 @@
   function 刷新() {
     var c = 读树算数();
     更新(c);
+    同步占位();
     return c;
   }
 
@@ -224,7 +239,22 @@
     if (!vp) { 警('找不到 #viewport：no-op（不抛）'); return; }
     建();
     刷新();
+    try {
+      if (typeof ResizeObserver === 'function') {
+        占位观 = new ResizeObserver(function () { 同步占位(); });
+        占位观.observe(根);
+      } else {
+        window.addEventListener('resize', 同步占位);
+      }
+    } catch (e) {
+      警('ResizeObserver 失败，退回 window resize：' + ((e && e.message) || e));
+      占位观 = null;
+      try { window.addEventListener('resize', 同步占位); } catch (e2) { }
+    }
+    try { window.addEventListener('bpv-frame', 排刷新); } catch (e) { }
+    try { window.addEventListener('load', 排刷新); } catch (e) { }
     try { document.addEventListener('click', 排刷新, true); } catch (e) { }
+    try { window.addEventListener('pagehide', function () { if (占位观) { try { 占位观.disconnect(); } catch (e) { } } }, { once: true }); } catch (e) { }
   }
 
   window.BpvHero = { version: VERSION, refresh: 刷新 };
