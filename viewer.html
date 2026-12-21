@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Blueprint 只读画布 viewer（B2-lite 加固版 v24）。
+<!-- Blueprint 只读画布 viewer（B2-lite 加固版 v25）。
      桩加载 canvas 包（拿到 window.MirrorRender + 台树 + 自动注入的 canvas.css），
      数据走 /studio/api（同源带鉴权），SSE 实时更新（失败退轮询、定期回探恢复）。
      页内所有请求一律绝对路径（dsh-app://app 协议转发约定，见审计 D1 红线）。
@@ -35,27 +35,74 @@
         （深浅双套 + MutationObserver 主题跟随，t4 只需换装存量元素）。每个写动作成功后建后即读
         loadTree 一次（canvas:6635-6637 先例；SSE 帧/5s 轮询兜底走既有 B8 去重，零新增架构层）；
         ok:false 的 message 原文落状态栏（tone=error pill；重复帧不清 tone 消息）。
+     v25（12-21 writer，t4 换装里程碑，分支 mod/ui 基线 115bb12；用户指令『UI 完全参考
+     @nanmicoder/dsh-agent-teams』）：viewer 存量元素整体升级为 agent-teams 设计语言——顶栏换
+     sticky 玻璃条（--at-surface-sticky 84%+blur(18px)+border-subtle），顶栏按钮换 pill 钮
+     （glass 边/surface-strong/shadow-sm/hover accent/translateY 微动），项目下拉换 recessed
+     令牌底+focus 环，#status 换 label-secondary 令牌色（tone pill 为 v24 已有），空态遮罩换
+     居中 agent-teams 卡（1px glass 边+15px 圆角+shadow-card；补显式 #empty[hidden] 兜底，
+     防作者级 display:flex 盖过 UA 隐藏），新建项目输入框/按钮换 bpv 表单控件；页面底=
+     --at-canvas-bg（radial 双光斑+bg-base 渐变，深浅两套随主题）；画布纸面经 canvas.css 自带
+     --skin-surface 皮肤钩子注入 --at-canvas-paper（恒浅色双光斑——砖块墨色是浅底设计，
+     深主题也保持纸面可读；砖块样式 @scope(.bpc) 一律未动）。head 预留并行模块挂载：defer 引
+     /blueprint-view/assets/viewer-ops2.js 与 viewer-nav.js（文件由同事分支提供；本分支 404
+     静默容错；defer 保证在内联主脚本之后执行）。顺修 t5 审查两低级项：F1 父页
+     MutationObserver 补 pagehide disconnect（B5 资源纪律）；F2 换类型失败不再先关表单——
+     原地保留选择可改可重试（F6 语义）+提交中禁用按钮防双发。
      index.js 本轮未动（仍 v22）；client.js v23（收 open-session postMessage 转调宿主导航）。 -->
 <html lang="zh">
 <head>
 <meta charset="utf-8">
 <title>Blueprint</title>
+<!-- v25：并行模块挂载点（ops2/nav 的分支提供文件；本分支内 404 静默容错；
+     defer＝在内联主脚本全部执行完之后才跑，模块可直接挂 window 上的 viewer 全局） -->
+<script defer src="/blueprint-view/assets/viewer-ops2.js" onerror="/* ops2 模块未合并：静默 */"></script>
+<script defer src="/blueprint-view/assets/viewer-nav.js" onerror="/* nav 模块未合并：静默 */"></script>
 <style>
-  html, body { margin: 0; height: 100%; background: #141518; color: #d7dade;
+  /* v25：存量元素换装 agent-teams 设计语言（令牌=下方 --at-* 块+第一段内联 script 的镜像）。
+     页面底 --at-canvas-bg（radial 双光斑+bg-base 渐变）；顶栏 sticky 玻璃条；控件 pill/recessed。 */
+  html, body { margin: 0; height: 100%; background: var(--at-canvas-bg, #141518);
+    color: var(--dsw-alias-label-primary, #d7dade);
     font: 13px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
   header { display: flex; gap: 8px; align-items: center; padding: 6px 10px;
-    background: #1b1d21; border-bottom: 1px solid #2a2d33; }
-  header select, header button { background: #26292f; color: inherit; border: 1px solid #383c44;
-    border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  #status { margin-left: auto; color: #8a8f98; font-size: 12px; max-width: 45%;
+    background: var(--at-surface-sticky); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--at-border-subtle); }
+  header button { display: inline-flex; justify-content: center; align-items: center; gap: 5px;
+    border: 1px solid var(--at-border-glass); border-radius: var(--at-radius-pill);
+    background: var(--at-surface-strong); box-shadow: var(--at-shadow-sm);
+    color: var(--dsw-alias-label-primary, #d7dade); font: inherit; font-size: 12px; font-weight: 600;
+    min-height: 28px; padding: 4px 12px; cursor: pointer;
+    transition: background-color .15s var(--at-ease), border-color .15s var(--at-ease), transform .13s var(--at-ease); }
+  header button:hover { border-color: var(--at-accent-border); background: var(--at-accent-soft);
+    color: var(--dsw-alias-state-business-primary, #7a95ff); transform: translateY(-1px); }
+  header button:active { transform: translateY(0) scale(.98); }
+  header button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4c6ef5); outline-offset: 2px; }
+  header select { box-sizing: border-box; min-height: 28px; max-width: 190px; font: inherit; font-size: 12px;
+    color: var(--dsw-alias-label-primary, #d7dade); border: 1px solid var(--at-border-subtle);
+    background: var(--at-surface-strong); border-radius: 10px; padding: 4px 8px; cursor: pointer;
+    transition: border-color .14s var(--at-ease), box-shadow .14s var(--at-ease); }
+  header select:focus-visible { border-color: var(--dsw-alias-state-business-primary, #4c6ef5);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent); outline: none; }
+  header select option { background: var(--dsw-alias-bg-base, #1b1d21); color: var(--dsw-alias-label-primary, #d7dade); }
+  #status { margin-left: auto; color: var(--dsw-alias-label-secondary, #8a8f98); font-size: 12px; max-width: 45%;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #viewport { position: absolute; top: 37px; left: 0; right: 0; bottom: 0; overflow: hidden;
     cursor: grab; }
   #viewport.panning { cursor: grabbing; }
+  /* v25：画布纸面走 canvas.css 自带的 --skin-surface 皮肤钩子（.bpc{background:var(--surface)}、
+     :scope 里 --surface:var(--skin-surface,#FFF)）注入恒浅色双光斑纸——砖块墨色是浅底设计，
+     深主题也保持纸面可读；砖块样式（@scope(.bpc) 内规则）一律未动。 */
+  #viewport > .bpc { --skin-surface: var(--at-canvas-paper, #ffffff); }
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-  #empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px;
-    align-items: center; justify-content: center; color: #9aa0a8; }
+  /* v25：空态遮罩换居中 agent-teams 卡（inset:0+margin:auto+fit-content 双轴居中）；
+     显式 [hidden] 兜底——作者级 #empty{display:flex} 特异度会盖过 UA 的 [hidden]{display:none}。 */
+  #empty { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
+    max-width: min(420px, 82%); display: flex; flex-direction: column; gap: 6px; text-align: center;
+    padding: 24px 28px; border: 1px solid var(--at-border-glass); border-radius: var(--at-radius-card);
+    background: var(--at-surface-card); box-shadow: var(--at-shadow-card);
+    color: var(--dsw-alias-label-secondary, #9aa0a8); font-size: 12.5px; line-height: 1.7; }
+  #empty[hidden] { display: none; }
   /* ── v24 节点操作 UI：agent-teams 设计语言（t4 解码令牌先落在本里程碑新增元素上）──
      宿主 --dsw-alias-* 不跨文档：脚本把父页令牌同源镜像到本 iframe 的 :root（审计 D1:133），
      照 dsh-agent-teams ThemeTokens 的 color-mix 派生 --at-*；深浅两套随 body[data-ds-dark-theme]
@@ -64,6 +111,8 @@
     --at-radius-card: 15px; --at-radius-md: 12px; --at-radius-sm: 10px; --at-radius-pill: 999px;
     --at-ease: cubic-bezier(.22, 1, .36, 1);
     --at-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --at-canvas-bg: radial-gradient(ellipse 82% 52% at 86% 4%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent) 0%, transparent 52%), radial-gradient(ellipse 74% 48% at 10% 88%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 11%, transparent) 0%, transparent 56%), linear-gradient(155deg, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 10%, var(--dsw-alias-bg-base, #141518)) 0%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 5%, var(--dsw-alias-bg-base, #141518)) 48%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 11%, var(--dsw-alias-bg-base, #141518)) 100%);
+    --at-canvas-paper: radial-gradient(ellipse 82% 52% at 86% 4%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent) 0%, transparent 52%), radial-gradient(ellipse 74% 48% at 10% 88%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 11%, transparent) 0%, transparent 56%), linear-gradient(155deg, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 10%, #ffffff) 0%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 5%, #fafafa) 48%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 11%, #ffffff) 100%);
     --at-surface-card: color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 82%, transparent);
     --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-base, #1b1d21) 92%, transparent);
     --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #202228) 82%, transparent);
@@ -90,6 +139,7 @@
     --at-pill-muted-border: color-mix(in srgb, var(--dsw-alias-label-tertiary, #8a8f98) 20%, transparent);
   }
   body[data-ds-dark-theme] {
+    --at-canvas-bg: radial-gradient(ellipse 80% 50% at 84% 4%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 14%, transparent) 0%, transparent 52%), radial-gradient(ellipse 70% 45% at 12% 88%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 9%, transparent) 0%, transparent 56%), var(--dsw-alias-bg-base, #141518);
     --at-surface-card: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1b1d21) 88%, transparent);
     --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1b1d21) 96%, var(--dsw-alias-bg-module-platform, #202228));
     --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #202228) 82%, transparent);
@@ -292,10 +342,18 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     } catch (error) { /* 跨源/独立打开：留空走回退色 */ }
   }
   镜像令牌();
+  var 观察者们 = [];
   try {
-    new MutationObserver(镜像令牌).observe(parent.document.documentElement, { attributes: true });
-    new MutationObserver(镜像令牌).observe(parent.document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class', 'style'] });
+    观察者们.push(new MutationObserver(镜像令牌));
+    观察者们[0].observe(parent.document.documentElement, { attributes: true });
+    观察者们.push(new MutationObserver(镜像令牌));
+    观察者们[1].observe(parent.document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class', 'style'] });
   } catch (error) { /* 观察不到就跟不了主题，令牌保持首镜像值 */ }
+  /* t5-F1 顺修（v25）：iframe 卸载（pagehide）时断开对父页的观察（B5 资源纪律）；
+     即便某些卸载路径不触发 pagehide，观察者也随文档一起回收，无累积泄漏。 */
+  window.addEventListener('pagehide', function () {
+    for (var i = 0; i < 观察者们.length; i++) { try { 观察者们[i].disconnect(); } catch (error) {} }
+  }, { once: true });
 })();
 </script>
 <script src="/blueprint-view/canvas.js" onerror="status('canvas.js 加载失败（网络或 HTTP 错误，详见宿主日志）')"></script>
@@ -609,11 +667,13 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     box.id = 'name-box'; box.style.display = 'flex'; box.style.gap = '6px';
     var input = document.createElement('input');
     input.id = 'name-input';
+    input.className = 'bpv-input'; /* v25：换装 agent-teams 表单控件（steerForm 的 pill 输入形态） */
     input.value = prefill != null ? String(prefill) : '测试项目';
     input.maxLength = 60; /* F5：60 字上限前端截住（与服务端 studio 校验同口径），超长名省一趟往返 */
     input.title = '项目名（就是文件夹名，60 字以内）';
-    input.style.cssText = 'background:#26292f;color:inherit;border:1px solid #383c44;border-radius:6px;padding:4px 8px;font:inherit;width:130px';
-    var ok = document.createElement('button'); ok.textContent = '创建'; ok.title = '确认创建';
+    input.style.cssText = 'width:130px;border-radius:999px;min-height:30px';
+    var ok = document.createElement('button'); ok.type = 'button';
+    ok.className = 'bpv-btn bpv-btn-primary'; ok.textContent = '创建'; ok.title = '确认创建';
     box.appendChild(input); box.appendChild(ok);
     header.insertBefore(box, statusNode);
     input.focus(); input.select();
@@ -1040,7 +1100,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     换.textContent = '换类型';
     取消.addEventListener('click', function () { try { dlg.close(); } catch (error) {} });
     换.addEventListener('click', function () {
-      void 换类型提交(node, 类型sel.value, 大师们.length ? 大师sel.value : '', dlg);
+      void 换类型提交(node, 类型sel, 大师sel, !!大师们.length, 换, dlg);
     });
     foot.appendChild(取消); foot.appendChild(换);
     card.appendChild(foot);
@@ -1049,16 +1109,23 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     document.body.appendChild(dlg);
     try { dlg.showModal(); 类型sel.focus(); } catch (error) { dlg.remove(); }
   }
-  async function 换类型提交(node, 类型, 大师, dlg) {
+  /* v25（t5-F2 顺修）：失败不关表单——选择原地保留，改完再点即可重试（F6 语义）；
+     提交中禁用按钮防双发；成功才关。传控件而非快照值，重试取的是当前选择。 */
+  async function 换类型提交(node, 类型sel, 大师sel, 有大师们, 换钮, dlg) {
+    if (换钮.disabled) return;
+    var 类型 = 类型sel.value;
+    var 大师 = 有大师们 ? 大师sel.value : '';
     if (类型 === '专家' && !大师) { status('要挑一个自定义节点', 'warn'); return; } /* canvas:2725 同款文案 */
     var 选的大师 = 类型 === '普通' ? '' : String(大师 || '');
     if (类型 === (node.类型 || '普通') && 选的大师 === String(node.大师 || '')) {
       status('还没改什么', 'warn'); return; /* canvas:2735 同款：什么都没改不发请求 */
     }
-    try { dlg.close(); } catch (error) {}
+    换钮.disabled = true;
     status('正在换 ' + node.号 + ' 的类型…', 'running');
     var 果 = await 平台操作({ 动作: '改节点', 编号: node.号, 类型: 类型, 大师: 选的大师 });
-    if (!果.ok) { status(果.message, 'error'); return; }
+    换钮.disabled = false;
+    if (!果.ok) { status(果.message, 'error'); return; /* F6：表单不关，原地可改可重试 */ }
+    try { dlg.close(); } catch (error) {}
     var 读好了 = await loadTree(streamProject);
     if (读好了) status('已换类型：' + node.号 + ' → ' + 类型 + (选的大师 ? '（' + 选的大师 + '）' : ''), 'success');
   }
