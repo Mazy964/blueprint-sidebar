@@ -1,4 +1,4 @@
-// Blueprint 侧栏入口 —— 服务端（B2-lite 加固版 v22）。
+// Blueprint 侧栏入口 —— 服务端（B2-lite 加固版 v23）。
 // 挂 /blueprint-view 前缀路由：
 //   /             → viewer.html（桩加载 canvas 包驱动 MirrorRender 的只读画布页）
 //   /canvas.js    → canvas 包 client.js 的服务副本（一行手术：把闭包里的 台树 暴露到 window.__BpView）
@@ -16,6 +16,11 @@
 // v22（12-21 writer，对照 blueprint-b2lite-review-1221.md）：逻辑零改动——viewer 恒带 fresh
 //   消费该参数（F1 接线）；TTL 缓存保留：读路径暂无调用方，但 fresh 写回仍刷新它，
 //   单对象有界无害，为将来非 fresh 消费者留门（review §8 二选一取『保留』，已报队长）。
+// v23（12-21 writer-b，mod/ops2 模块化并行，t7）：加 /blueprint-view/assets/ 前缀静态路由——
+//   按扩展名 Content-Type 白名单服务本插件目录 assets\ 下文件（viewer-ops2.js 等页内模块），
+//   响应一律 Cache-Control:no-store（与既有路由一致）。安全面：沿用 A7 不 decode、只认字面量
+//   ASCII 路由；段级白名单字符（禁 . / .. 段与反斜杠）；未知扩展名一律 404；stat 非 regular
+//   file 404（不提供目录列举）。既有路由/手术/缓存逻辑零改动（架构红线保持不动）。
 // 架构红线（保持不动）：prefix 挂载方式、手术锚点唯一性校验、canvas 包本体只读
 //   （手术只发生在内存副本、永不落盘）、bundleCache 生命周期=插件生命周期
 //   （canvas 包升级后重启 DSH 生效——设计取舍而非 bug，见审计 A5 注记）。
@@ -123,6 +128,36 @@ export function apply(ctx) {
   }
 
   const viewerPath = fileURLToPath(new URL('./viewer.html', import.meta.url))
+  // v23：assets\ 静态文件目录（与 viewer.html 同由 import.meta.url 定位——junction 链下解析
+  // 到与本插件 index.js 同目录的 assets，部署与 worktree 两边一致，零新增解析层）。
+  const assetsDir = fileURLToPath(new URL('./assets', import.meta.url))
+
+  // v23：扩展名 → Content-Type 白名单（charset 只给文本类）；表外扩展名一律 404。
+  const ASSETS_TYPES = {
+    '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+    '.map': 'application/json; charset=utf-8', '.svg': 'image/svg+xml; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon'
+  }
+
+  // v23：/assets/<相对路径> → { name, type } | null（不合法即 null→404）。
+  // 段级白名单：禁空段/./..、禁反斜杠、首字符必须字母数字（防穿越与控制字符；配合
+  // A7 不 decode，URL 里出现 %2E 之类也不会被还原成段）。
+  function safeAssetRel(rel) {
+    const rest = rel.slice('/assets/'.length)
+    if (!rest || rest.startsWith('/') || rest.includes('\\')) return null
+    const segs = rest.split('/')
+    for (const seg of segs) {
+      if (!seg || seg === '.' || seg === '..') return null
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(seg)) return null
+    }
+    const dot = rest.lastIndexOf('.')
+    if (dot < 0) return null
+    const type = ASSETS_TYPES[rest.slice(dot).toLowerCase()]
+    return type ? { name: rest, type } : null
+  }
 
   const dispose = ctx.webServer.register({
     kind: 'prefix',
@@ -146,6 +181,24 @@ export function apply(ctx) {
         }
         if (rel === '/api/projects') {
           json(res, await projectList(ctx.logger, { fresh: url.searchParams.get('fresh') === '1' }))
+          return
+        }
+        // v23：/blueprint-view/assets/<文件> —— 页内模块静态路由（viewer-ops2.js 等）。
+        // 只服务 assets 目录下的 regular file，no-store；非法路径/未知扩展/不存在一律 404。
+        if (rel.startsWith('/assets/')) {
+          const asset = safeAssetRel(rel)
+          if (asset) {
+            const file = join(assetsDir, asset.name)
+            let info = null
+            try { info = await stat(file) } catch { }
+            if (info && info.isFile()) {
+              const body = await readFile(file)
+              res.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': 'no-store' })
+              res.end(req.method === 'HEAD' ? undefined : body)
+              return
+            }
+          }
+          plain(res, 404, 'not found')
           return
         }
         plain(res, 404, 'not found')
