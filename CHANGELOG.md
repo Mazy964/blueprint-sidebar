@@ -2,6 +2,11 @@
 
 Blueprint Sidebar（DSH 右栏 Blueprint 插件）版本时间线。版本号 = viewer.html 头注释的版次。
 
+## v28 — 已有节点补设档位「设档位」（2026-12-21）
+- 顶栏「设档位」→ 页内表单（节点 / 模型 / 思考强度）→ POST 改节点 {编号, 模型}（平台入口:778-781）。
+- 已开工节点也能改；选「跟项目」= 模型:null 清空。N1 实测：设 deepseek-flash·high → 对节点说「好了」→ 缩略上砖。
+- commits 见 git log。
+
 ## v27 — 思考强度闸门 P0（2026-12-21）
 - 加节点表单新增「模型」「思考强度」双下拉：目录 `POST /studio/api/rpc {method:'llm.models'}`。
 - 提交带 `模型:{provider,model,reasoningEffort}` → 平台入口 设节点模型；有 efforts 无默认档的模型必须显式选档。

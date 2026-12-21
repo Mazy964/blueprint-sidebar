@@ -80,7 +80,10 @@
      本轮仅动 viewer.html（index/client 一行未动）。
      v27（12-21 队长，t20 闸门取证 P0）：加节点表单加「模型/思考强度」下拉（目录 POST /studio/api/rpc
      {method:'llm.models'}，canvas 加节点.js:166-172 同款）；提交带 模型:{provider,model,reasoningEffort}
-     （平台入口:670 设节点模型）；有 efforts 无默认档的模型必须显式选档（模型.js:26 闸门）。 -->
+     （平台入口:670 设节点模型）；有 efforts 无默认档的模型必须显式选档（模型.js:26 闸门）。
+     v28（12-21 队长，续 t20 P1）：顶栏「设档位」→ 页内表单（节点 / 模型 / 思考强度）→ POST 改节点
+     {编号, 模型}（平台入口:778-781 设节点模型；已开工节点也能改；有会话的节点平台会同步模型 :784-788）；
+     选「跟项目」＝模型:null 清空回跟项目。 ── 复用 v27 的 读模型目录()。 -->
 <html lang="zh">
 <head>
 <meta charset="utf-8">
@@ -282,6 +285,7 @@
   <button id="create" title="调 studio 官方接口新建一个 Blueprint 项目">新建项目</button>
   <button id="addnode" title="调 studio 官方接口在当前项目加一个普通节点（表单里可选『上一层』＝加子节点）">加节点</button>
   <button id="say" title="调 studio 官方接口对一个节点说一句话（在跑就插进这一轮，停着就开一轮——说话算开始）">对节点说</button>
+  <button id="setmodel" title="给已有节点设模型/思考强度（改节点 → 模型，已开工节点也可改）">设档位</button>
   <span id="status"></span>
 </header>
 <div id="viewport">
@@ -1465,6 +1469,134 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     开说话表单();
   });
 
+
+  /* ── v28（续 t20 P1）：已有节点补设模型/思考强度 —— POST 改节点 {编号, 模型} ──
+     平台入口:778-781：要.模型 !== undefined → 设节点模型(库, 编号, 要.模型)；null＝清空回跟项目。
+     已开工节点也可改（模型变更不进 换了 闸门）；有会话的节点平台会同步节点模型（:784-788）。
+     目录与加节点共用 读模型目录()；有 efforts 的模型必须显式选档（模型.js:26）。 ── */
+  function 开档位表单() {
+    var dlg = document.createElement('dialog');
+    dlg.className = 'bpv-dialog';
+    var card = document.createElement('div');
+    card.className = 'bpv-card';
+    card.style.width = 'min(400px, calc(100vw - 32px))';
+    var h = document.createElement('h3'); h.className = 'bpv-title'; h.textContent = '设档位（模型 / 思考强度）';
+    card.appendChild(h);
+    var 节label = document.createElement('label'); 节label.className = 'bpv-label';
+    节label.textContent = '节点（普通/专家）';
+    var 节sel = document.createElement('select'); 节sel.className = 'bpv-select';
+    节sel.title = '给哪个节点设模型/思考强度（改节点 → 模型）';
+    var 候选们 = ((currentTree && currentTree.nodes) || []).filter(function (n) {
+      return !n.灰 && !n.队员 && (n.类型 === '普通' || n.类型 === '专家');
+    });
+    for (var i = 0; i < 候选们.length; i++) {
+      var o = document.createElement('option');
+      o.value = String(候选们[i].号);
+      o.textContent = 候选们[i].号 + ' ' + (候选们[i].名字 || '') + '（' + (候选们[i].状态 || '') + '）';
+      if (String(候选们[i].号) === String(最近节点 || '')) o.selected = true;
+      节sel.appendChild(o);
+    }
+    节label.appendChild(节sel);
+    card.appendChild(节label);
+    var 模型label = document.createElement('label'); 模型label.className = 'bpv-label';
+    模型label.textContent = '模型（必选；或选「跟项目」清空节点模型）';
+    var modelSel = document.createElement('select'); modelSel.className = 'bpv-select';
+    modelSel.title = '节点自己的模型（llm.models 目录）';
+    var 空选 = document.createElement('option'); 空选.value = ''; 空选.textContent = '请选择模型…'; modelSel.appendChild(空选);
+    模型label.appendChild(modelSel);
+    card.appendChild(模型label);
+    var 档label = document.createElement('label'); 档label.className = 'bpv-label';
+    档label.textContent = '思考强度（选模型后按它的档位列）';
+    var effortSel = document.createElement('select'); effortSel.className = 'bpv-select';
+    effortSel.title = '有档位的模型必须选一档';
+    档label.appendChild(effortSel);
+    card.appendChild(档label);
+    var 找模型 = function (键) {
+      if (!模型目录缓存 || !键) return null;
+      var 分 = String(键).split('\n'), 组们 = 模型目录缓存.groups || [];
+      for (var gi = 0; gi < 组们.length; gi++) if (组们[gi].id === 分[0]) {
+        var 型们 = 组们[gi].models || [];
+        for (var mi = 0; mi < 型们.length; mi++) if (型们[mi].id === 分[1]) return 型们[mi];
+      }
+      return null;
+    };
+    var 填档位 = function () {
+      while (effortSel.firstChild) effortSel.removeChild(effortSel.firstChild);
+      var m = 找模型(modelSel.value);
+      if (!m) { var oo = document.createElement('option'); oo.value = ''; oo.textContent = '（先选模型）'; effortSel.appendChild(oo); effortSel.disabled = true; return; }
+      var 档们 = (m.reasoning && m.reasoning.efforts) || [];
+      if (!档们.length) { var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '该模型无思考档位'; effortSel.appendChild(o0); effortSel.disabled = true; return; }
+      effortSel.disabled = false;
+      for (var i = 0; i < 档们.length; i++) { var o = document.createElement('option'); o.value = 档们[i].id; o.textContent = 档们[i].name || 档们[i].id; effortSel.appendChild(o); }
+      var 默 = (m.reasoning && m.reasoning.defaultEffort) || '';
+      if (!默) for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; }
+      effortSel.value = 默;
+      if (!默) effortSel.value = 档们[0].id; /* 必须显式有值：有档位就得选一档 */
+    };
+    modelSel.addEventListener('change', 填档位);
+    void (async function () {
+      var 目 = await 读模型目录();
+      if (!目) return;
+      var 组们 = 目.groups || [];
+      for (var gi = 0; gi < 组们.length; gi++) {
+        var gg = 组们[gi], 型们 = gg.models || [];
+        if (!型们.length) continue;
+        var og = document.createElement('optgroup'); og.label = gg.name || gg.id;
+        for (var mi = 0; mi < 型们.length; mi++) {
+          var o = document.createElement('option');
+          o.value = gg.id + '\n' + 型们[mi].id;
+          o.textContent = 型们[mi].name || 型们[mi].id;
+          og.appendChild(o);
+        }
+        modelSel.appendChild(og);
+      }
+      var 清 = document.createElement('option'); 清.value = '__clear'; 清.textContent = '跟项目（清空节点模型）';
+      modelSel.appendChild(清);
+    })();
+    var foot = document.createElement('div'); foot.className = 'bpv-foot';
+    var 取消 = document.createElement('button'); 取消.type = 'button'; 取消.className = 'bpv-btn';
+    取消.textContent = '取消'; 取消.title = '取消（Esc）';
+    var 存 = document.createElement('button'); 存.type = 'button'; 存.className = 'bpv-btn bpv-btn-primary';
+    存.textContent = '保存档位'; 存.title = '确认保存（改节点 → 模型）';
+    取消.addEventListener('click', function () { try { dlg.close(); } catch (error) {} });
+    存.addEventListener('click', function () { void 档位提交(); });
+    foot.appendChild(取消); foot.appendChild(存);
+    card.appendChild(foot);
+    dlg.appendChild(card);
+    dlg.addEventListener('close', function () { dlg.remove(); }, { once: true });
+    document.body.appendChild(dlg);
+    try { dlg.showModal(); 节sel.focus(); } catch (error) { dlg.remove(); }
+    async function 档位提交() {
+      if (存.disabled) return;
+      var 号 = 节sel.value || '';
+      if (!号) { status('要选一个节点', 'warn'); return; }
+      var v = modelSel.value;
+      if (!v) { status('要选一个模型（或选「跟项目」清空节点模型）', 'warn'); modelSel.focus(); return; }
+      var 模型 = null;
+      if (v !== '__clear') {
+        var 分 = String(v).split('\n');
+        var mm = 找模型(v);
+        var 档们 = (mm && mm.reasoning && mm.reasoning.efforts) || [];
+        var 档 = effortSel.value || '';
+        if (档们.length && !档) { status('这个模型有思考档位——请选一档思考强度', 'warn'); effortSel.focus(); return; }
+        模型 = { provider: 分[0], model: 分[1] };
+        if (档) 模型.reasoningEffort = 档;
+      }
+      存.disabled = true;
+      status('正在设 ' + 号 + ' 的档位…', 'running');
+      var 果 = await 平台操作({ 动作: '改节点', 编号: 号, 模型: 模型 });
+      存.disabled = false;
+      if (!果.ok) { status('设档位失败：' + 果.message, 'error'); return; /* F6：表单不关 */ }
+      最近节点 = 号;
+      try { dlg.close(); } catch (error) {}
+      var 读好了 = await loadTree(streamProject);
+      if (读好了) status(模型 ? ('已设档位：' + 号 + ' → ' + 模型.model + (模型.reasoningEffort ? ' · ' + 模型.reasoningEffort : '')) : ('已清空 ' + 号 + ' 的节点模型（回跟项目）'), 'success');
+    }
+  }
+  document.getElementById('setmodel').addEventListener('click', function () {
+    if (!streamProject) { status('先选中一个项目再设档位', 'warn'); return; }
+    开档位表单();
+  });
   if (!渲染器可用()) status('canvas 包未就绪（MirrorRender 缺失）');
   loadProjects(true);
 })();
