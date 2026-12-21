@@ -1720,9 +1720,13 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     开收件箱();
   });
   /* v33（P1 模块化预备）：页内模块宿主接口（assets 里的 问卷/方案审核/拖节点 模块用）。
-     getTree 当前台树 · getProject · 平台操作(body) 自动带项目 · loadTree · status。无新状态。 */
+     getTree 当前台树 · getProject · 平台操作(body) 自动带项目 · loadTree · status。无新状态。
+     P3·K（viewer-direction.js）：重排 —— 方向切换不改树内容，renderTree 签名短路（:521-527）不进 render；
+     模块点方向钮后调此：强制 mirror.render() 重走 排布→__BpView.排台树（已被包过注入方向），下一帧 fit 取景。 */
   window.BpvHost = { getTree: function () { return currentTree; }, getProject: function () { return streamProject; },
-    平台操作: 平台操作, loadTree: loadTree, status: status };
+    平台操作: 平台操作, loadTree: loadTree, status: status,
+    重排: function () { if (mirror) { try { mirror.render(); requestAnimationFrame(fit); }
+      catch (e) { status('重排失败：' + (e && e.message), 'error'); } } } };
   if (!渲染器可用()) status('canvas 包未就绪（MirrorRender 缺失）');
   loadProjects(true);
 })();
