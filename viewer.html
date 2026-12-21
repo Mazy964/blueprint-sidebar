@@ -90,7 +90,9 @@
      与 总管（:143）。树里本来就有这些字段，零新请求。
      v31（12-21 复审 LOW 修复，reviewer-ds t21 4 条 LOW）：LOW-1 默认档 high→default（官方 起始档 口径）；
      LOW-2 「跟项目（清空）」选项移出目录异步块（读失败也有清空通道）；LOW-3 v28 无默认档留占位不再静默取
-     首档（与 v27 显式选同口径）。 -->
+     首档（与 v27 显式选同口径）。
+     v32（12-21 等节点盲验发现）：传 MirrorRender opts.排布 = 排台树 → 是台树=true → 用状态标（状态词
+     「等 N0/待确认…」）恢复渲染；index.js 手术一并暴露 排台树（缺了退回自动排版）。 -->
 <html lang="zh">
 <head>
 <meta charset="utf-8">
@@ -468,7 +470,20 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
          onGlobalModel 树无字段）；插槽 onOpenPlugins 仍不传——需 canvas 左窗框架（ops-api §2.11），
          钮不画（canvas:819）。 */
       onPulse: function () {}, onOpenDoc: function () {},
-      onLocateStatus: function () {}, onRefold: function () {}, onGlobalModel: function () {}
+      onLocateStatus: function () {}, onRefold: function () {}, onGlobalModel: function () {},
+      /* v32（等节点盲验发现）：是台树 = Array.isArray(宿主?.框们)（canvas:570）——不传「排布」就永 false，
+         用状态标（canvas:860）为 false → 状态词（等 N0 / 待确认 …）不渲染，只有 ⏸/! 符号。
+         照官方宿主（canvas:7704-7710）传 排布(vis, 尺) → __BpView.排台树(vis, 尺, 规格, 连线们)
+         （index.js 手术 v32 一并暴露；规格=undefined → 默认 台树规格）。排台树 缺席/抛错 → undefined
+         → 退回 v31 的自动排版，行为不变。 */
+      排布: function (vis, 尺) {
+        try {
+          if (window.__BpView && typeof window.__BpView.排台树 === 'function') {
+            return window.__BpView.排台树(vis, 尺, undefined, (currentTree && currentTree.连线们) || undefined);
+          }
+        } catch (error) { /* 排台树 抛错 → 退回自动排版 */ }
+        return undefined;
+      }
     });
     return mirror;
   }
