@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Blueprint 只读画布 viewer（B2-lite 加固版 v25）。
+<!-- Blueprint 只读画布 viewer（B2-lite 加固版 v26）。
      桩加载 canvas 包（拿到 window.MirrorRender + 台树 + 自动注入的 canvas.css），
      数据走 /studio/api（同源带鉴权），SSE 实时更新（失败退轮询、定期回探恢复）。
      页内所有请求一律绝对路径（dsh-app://app 协议转发约定，见审计 D1 红线）。
@@ -56,6 +56,22 @@
      节点ById）+ MirrorRender opts 增 onAttachIndependent/onOpenProfile（BpvOps2.ops 取用，
      模块缺席时不传→canvas:835/:809 条件不满足即不画）——三分支合并后 ops2 全亮；不删了维持
      v24 内联实现（t5 已审，t6 裁定二选一非必改）。
+     v26（12-21 writer，t14 M2·m2/ui，契约=blueprint-b2lite-m2-api.md）：对话体验四件——
+     ① 缩略上砖（P0 §3.1）：树字段 n.缩略（每轮结束机器取最后说的第一段截 80 字，新名册:112/
+        流水.js:85-92）官方砖不渲染二行（canvas:1738 二行:''、全树无消费），viewer 原生增强：
+        台树产物喂 MirrorRender 前把 缩略 放进首带二行，砖次行 .r2 自动渲染（canvas:910-918
+        有值才画）；台树每次产全新对象，原地补写零脏缓存，缩略变化→raw 签变化→重渲染闭环。
+     ② 开对话建后即读（P0 §4.2 H1）：选节点 POST 开对话 成功后先 postMessage 导航再
+        loadTree 一次——node.会话 即刻进 currentTree（band 换会话锚点、启停钮 data-session
+        就位），不等 0.25–1.25s 树推；B8 去重兜底；导航不阻塞读树。
+     ③ 对节点说（P1 §5）：顶栏「对节点说」→ 页内 dialog 表单（节点下拉限普通/专家 dsh 节点
+        ——外部节点/队员第一版不给入口，诚实降级；话 textarea 20k 同口径截断；IME 守卫）→
+        POST {动作:'对节点说',编号,话}（平台入口:910-937：在跑插进这一轮、停着开一轮、说话
+        算开始）→ 成功即刻 loadTree（官方 canvas:6635 清单含它）+ postMessage open-session
+        (回值会话) 直接导航闭环；失败不关表单（F6）原地改了再点。
+     ④ 高亮重打（P1 §4.2 H2，t6 review-modules §4 低级项闭环）：renderTree/刷新操作钮 渲染
+        收尾调 BpvNav?.state?.()?.session → BpvNav?.highlight?.(会话)——树重画后当前会话砖
+        高亮不丢；防御式可选链，nav 模块缺席（404/未合并）整链 no-op。
      index.js 本轮未动（仍 v22）；client.js v23（收 open-session postMessage 转调宿主导航）。 -->
 <html lang="zh">
 <head>
@@ -257,6 +273,7 @@
   <button id="reload" title="重新读树">刷新</button>
   <button id="create" title="调 studio 官方接口新建一个 Blueprint 项目">新建项目</button>
   <button id="addnode" title="调 studio 官方接口在当前项目加一个普通节点（表单里可选『上一层』＝加子节点）">加节点</button>
+  <button id="say" title="调 studio 官方接口对一个节点说一句话（在跑就插进这一轮，停着就开一轮——说话算开始）">对节点说</button>
   <span id="status"></span>
 </header>
 <div id="viewport">
@@ -377,6 +394,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   var POLL_MS = 5000, SSE_RETRY_MS = 30000;
   var busyOps = {};      /* v24 节点操作防抖：project|编号 → true（canvas:6644 pendingOperations 同款） */
   var currentTree = null; /* v24 最近一次交给 MirrorRender 的台树：节点操作回调按 node_id/会话找节点 */
+  var 最近节点 = null;   /* v26：最近点开的节点号——「对节点说」表单预选 */
 
   function 台树可用() { return window.__BpView && typeof window.__BpView.台树 === 'function'; }
   function 渲染器可用() { return typeof window.MirrorRender === 'function'; }
@@ -442,6 +460,15 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       catch (error) { status('台树变换失败：' + (error && error.message)); return false; } }
     else if (!树Of(tree)) { status('canvas 包未暴露台树（手术失效），且原始树形状不认识'); return false; }
     currentTree = tree; /* v24：节点操作回调（选节点/方案项）按 node_id/会话找节点用 */
+    /* v26（M2 §3.1 缩略上砖）：树字段 n.缩略（每轮结束机器取"最后说的第一段"截 80 字，新名册:112、
+       流水.js:85-92）官方砖不渲染二行（canvas:1738 二行:''），viewer 原生增强——喂 MirrorRender
+       前把 缩略 放进首带二行，砖次行 .r2 自动渲染（canvas:910-918 有值才画）。台树每次变换产全新
+       节点/带对象，原地补写不脏任何缓存；砖签含带们（canvas:773），缩略随树推送更新即重渲染。 */
+    var 砖们 = tree.nodes || [];
+    for (var si = 0; si < 砖们.length; si++) {
+      var 节 = 砖们[si];
+      if (节 && 节.缩略 && 节.带们 && 节.带们[0] && !节.带们[0].二行) 节.带们[0].二行 = String(节.缩略);
+    }
     /* B2：仅首次渲染/切换项目才适配镜头，后续更新保持用户视角不弹回；
        B8：内容签名一致（轮询/重复帧）时跳过全量重渲染。v24：跳过时不清带 tone 的操作结果
        （验收③：ok:false 的 message 不能被 0.25s 后的重复 SSE 帧抹掉）。 */
@@ -460,6 +487,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       empty.hidden = true;
       if (needFit) requestAnimationFrame(fit);
       status(tree.nodes && tree.nodes.length ? '' : '项目已连接（还没有节点，加节点后这里会实时画出来）');
+      重打高亮(); /* v26（M2 §4.2 H2）：树重画后当前会话砖高亮重打（防御式，见下方实现） */
       return true;
     } catch (error) { status('渲染失败：' + (error && error.message)); }
     return false;
@@ -827,7 +855,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
      SSE 帧 0.25-1.25s 后到走 B8 签名去重，SSE 不可用退 5s 轮询兜底——三条更新路径全部复用
      既有链路，零新增架构层/定时器/连接。ok:false 的 message 原文落状态栏（tone=error）。 */
   function 刷新操作钮() { /* busy/running 变了重画砖：签里含 操作态（canvas:773），render() 只重建变了的砖 */
-    if (mirror) { try { mirror.render(); } catch (error) { /* 渲染失败不影响操作结果本身 */ } }
+    if (mirror) { try { mirror.render(); 重打高亮(); } catch (error) { /* 渲染失败不影响操作结果本身 */ } }
   }
   function 节点ById(id) {
     if (!currentTree || id == null) return null;
@@ -1217,23 +1245,133 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       status('已选中 ' + (node.号 || node.node_id) + '（方案里的待定节点，确认方案后才建出来）', 'warn');
       return;
     }
+    最近节点 = String(node.号 || node.node_id || ''); /* v26：「对节点说」表单预选 */
     var 外部 = node.类型 !== '普通' && node.类型 !== '专家'; /* 台树类型们=普通/专家/外部们（canvas:1700） */
     var 会话 = node.会话 || null;
+    var 刚开对话 = false;
     if (!外部 && !会话) {
       status('正在为 ' + node.号 + ' 开对话…', 'running');
       var 果 = await 平台操作({ 动作: '开对话', 编号: node.号 });
       if (!果.ok) { status(果.message, 'error'); return; }
       会话 = (果.value && 果.value.会话) || null;
+      刚开对话 = true;
     }
     if (外部) { status('已选中 ' + node.号 + '（交给外部 agent 的节点，对话在它自己的程序里）', 'warn'); return; }
     if (!会话) { status(node.号 + ' 的对话没开成', 'error'); return; }
     try {
       window.parent.postMessage({ source: 'blueprint-view', type: 'open-session', session: String(会话) }, location.origin);
-      status('已请求打开对话 ' + node.号, 'success');
     } catch (error) {
       status('请求打开对话失败：' + ((error && error.message) || error), 'error');
+      return;
     }
+    if (刚开对话) {
+      /* v26（M2 §4.2 H1）：开对话建后即读——node.会话 即刻进 currentTree（band 换成会话锚点、
+         启停钮 data-session 就位），不等 0.25–1.25s 的树推；先导航后读，读树不阻塞导航；B8 去重兜底。 */
+      var 读好了 = await loadTree(streamProject);
+      if (读好了) status('已请求打开对话 ' + node.号, 'success');
+    } else status('已请求打开对话 ' + node.号, 'success');
   }
+
+  /* ── v26 高亮重打（M2 §4.2 H2，t6 review-modules §4 低级项闭环）：树重画（状态/标记/缩略
+     更新）后 nav 高亮随旧砖 DOM 消亡——渲染收尾把 BpvNav 记住的当前会话重打一遍（模块自带
+     .sel/.selband 官方词汇重画）。防御式可选链：nav 模块缺席（404/未合并）整链 no-op。 ── */
+  function 重打高亮() {
+    try {
+      var s = window.BpvNav?.state?.()?.session;
+      if (s) window.BpvNav?.highlight?.(s);
+    } catch (error) { /* 纯视觉增强，失败不影响任何链路 */ }
+  }
+
+  /* ── v26 对节点说（M2 §5 契约，P1-4）：POST {动作:'对节点说', 编号, 话}（平台入口:910-937）。
+     普通节点=开(根,号)+说(会话,话)——在跑就插进这一轮、停着就开一轮（说话算开始，做完卡上成
+     「交了」，平台入口:915/:927）；话 trim 非空（:912『要写说什么』）、20k 截断（:934）。
+     外部节点第一版不做（select 不给选项，诚实降级——m2-api §5 口径）；队员号不在 节点表
+     （服务端报『没有节点 N5.1』），同样不进下拉。成功即刻重读（官方 canvas:6635 清单含
+     对节点说，状态会翻成在做）+ postMessage open-session(回值会话) 直接导航（闭环 §4）；
+     失败不关表单（F6）原地改了再点。输入一律页内元素（Electron 原生 prompt/alert/confirm 全哑）。 ── */
+  function 开说话表单() {
+    var dlg = document.createElement('dialog');
+    dlg.className = 'bpv-dialog';
+    var card = document.createElement('div');
+    card.className = 'bpv-card';
+    card.style.width = 'min(400px, calc(100vw - 32px))';
+    var h = document.createElement('h3'); h.className = 'bpv-title'; h.textContent = '对节点说';
+    card.appendChild(h);
+    var 节label = document.createElement('label'); 节label.className = 'bpv-label';
+    节label.textContent = '节点（普通/专家；外部节点不支持）';
+    var 节sel = document.createElement('select'); 节sel.className = 'bpv-select';
+    节sel.title = '想跟哪个节点说话（只有 dsh 节点能从这儿说话）';
+    var 候选们 = ((currentTree && currentTree.nodes) || []).filter(function (n) {
+      return !n.灰 && !n.队员 && (n.类型 === '普通' || n.类型 === '专家');
+    });
+    if (!候选们.length) {
+      var 空 = document.createElement('option'); 空.value = '';
+      空.textContent = '（还没有能说话的节点——先加一个）';
+      节sel.appendChild(空); 节sel.disabled = true;
+    }
+    for (var i = 0; i < 候选们.length; i++) {
+      var o = document.createElement('option');
+      o.value = String(候选们[i].号);
+      o.textContent = 候选们[i].号 + ' ' + (候选们[i].名字 || '') + '（' + (候选们[i].状态 || '') + '）';
+      if (String(候选们[i].号) === String(最近节点 || '')) o.selected = true;
+      节sel.appendChild(o);
+    }
+    节label.appendChild(节sel);
+    card.appendChild(节label);
+    var 话label = document.createElement('label'); 话label.className = 'bpv-label';
+    话label.textContent = '话（在跑就插进这一轮；停着就开一轮——说话算开始）';
+    var 话area = document.createElement('textarea');
+    话area.className = 'bpv-textarea';
+    话area.rows = 4;
+    话area.maxLength = 20000; /* 服务端同口径截断（平台入口:934 话.slice(0,20_000)） */
+    话area.placeholder = '想对它说什么（必填）';
+    话area.title = '想对它说什么（必填，20000 字以内）';
+    话area.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return; /* F2 同款：IME 组合态的 Enter 是选词键 */
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) 说.click(); /* 多行框 Enter 留给换行，Ctrl+Enter 提交 */
+    });
+    话label.appendChild(话area);
+    card.appendChild(话label);
+    var foot = document.createElement('div'); foot.className = 'bpv-foot';
+    var 取消 = document.createElement('button'); 取消.type = 'button'; 取消.className = 'bpv-btn';
+    取消.textContent = '取消'; 取消.title = '取消（Esc）';
+    var 说 = document.createElement('button'); 说.type = 'button'; 说.className = 'bpv-btn bpv-btn-primary';
+    说.textContent = '说给它'; 说.title = '确认发送（Ctrl+Enter）';
+    取消.addEventListener('click', function () { try { dlg.close(); } catch (error) {} });
+    说.addEventListener('click', function () { void 说话提交(节sel, 话area, 说, dlg); });
+    foot.appendChild(取消); foot.appendChild(说);
+    card.appendChild(foot);
+    dlg.appendChild(card);
+    dlg.addEventListener('close', function () { dlg.remove(); }, { once: true });
+    document.body.appendChild(dlg);
+    try { dlg.showModal(); (候选们.length ? 话area : 取消).focus(); } catch (error) { dlg.remove(); }
+  }
+  async function 说话提交(节sel, 话area, 说钮, dlg) {
+    if (说钮.disabled) return;
+    var 号 = 节sel.value || '';
+    if (!号) { status('要选一个节点', 'warn'); return; }
+    var 话 = String(话area.value || '').trim();
+    if (!话) { status('要写说什么', 'warn'); 话area.focus(); return; } /* 平台入口:912 同款文案 */
+    说钮.disabled = true;
+    status('正在对 ' + 号 + ' 说…', 'running');
+    var 果 = await 平台操作({ 动作: '对节点说', 编号: 号, 话: 话 });
+    说钮.disabled = false;
+    if (!果.ok) { status(果.message, 'error'); return; /* F6：表单不关，原地可改可重试 */ }
+    var 会话 = 果.value && 果.value.会话;
+    最近节点 = 号;
+    try { dlg.close(); } catch (error) {}
+    /* 拿到会话直接导航（m2-api §5 建议闭环）：走既有同源 postMessage（client v24 受理旧协议）。 */
+    if (会话) {
+      try { window.parent.postMessage({ source: 'blueprint-view', type: 'open-session', session: String(会话) }, location.origin); }
+      catch (error) { /* 导航失败不吞『话说成了』的事实 */ }
+    }
+    var 读好了 = await loadTree(streamProject); /* 成功即刻重读：状态翻在做、缩略随后随树推 */
+    if (读好了) status('已对 ' + 号 + ' 说' + (会话 ? '（已请求打开对话）' : ''), 'success');
+  }
+  document.getElementById('say').addEventListener('click', function () {
+    if (!streamProject) { status('先选中一个项目再说话', 'warn'); return; }
+    开说话表单();
+  });
 
   if (!渲染器可用()) status('canvas 包未就绪（MirrorRender 缺失）');
   loadProjects(true);
