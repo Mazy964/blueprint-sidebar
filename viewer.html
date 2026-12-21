@@ -85,7 +85,9 @@
      {编号, 模型}（平台入口:778-781 设节点模型；已开工节点也能改；有会话的节点平台会同步模型 :784-788）；
      选「跟项目」＝模型:null 清空回跟项目。 ── 复用 v27 的 读模型目录()。
      v29（12-21 队长，M3-A）：加节点表单补 类型（普通/专家）与 大师（自定义节点，GET ?加节点=1 的大师们）；
-     提交带 类型/大师（平台入口:744 开节点 类型:要.类型||'普通' 专家:要.大师）。专家必须挑大师。 -->
+     提交带 类型/大师（平台入口:744 开节点 类型:要.类型||'普通' 专家:要.大师）。专家必须挑大师。
+     v30（12-21 队长，M3-B）：顶栏「收件箱」→ 只读面板，列树上的 收件们（待你：答/定/看，新名册:141）
+     与 总管（:143）。树里本来就有这些字段，零新请求。 -->
 <html lang="zh">
 <head>
 <meta charset="utf-8">
@@ -288,6 +290,7 @@
   <button id="addnode" title="调 studio 官方接口在当前项目加一个普通节点（表单里可选『上一层』＝加子节点）">加节点</button>
   <button id="say" title="调 studio 官方接口对一个节点说一句话（在跑就插进这一轮，停着就开一轮——说话算开始）">对节点说</button>
   <button id="setmodel" title="给已有节点设模型/思考强度（改节点 → 模型，已开工节点也可改）">设档位</button>
+  <button id="inbox" title="看收件箱：待你的收件（答/定/看）与总管状态">收件箱</button>
   <span id="status"></span>
 </header>
 <div id="viewport">
@@ -1633,6 +1636,58 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   document.getElementById('setmodel').addEventListener('click', function () {
     if (!streamProject) { status('先选中一个项目再设档位', 'warn'); return; }
     开档位表单();
+  });
+
+  /* ── v30（M3-B）：收件箱面板 —— 只读展示 树.收件们（新名册:141 待你的：{号,节点,类,内容,时间}）
+     与 树.总管（:143 {编号,会话,状态}）。数据随 blueprint.tree 帧到达（树里本来就有），零新请求。 ── */
+  function 开收件箱() {
+    var 件们 = (currentTree && currentTree.收件们) || [];
+    var 管 = currentTree && currentTree.总管;
+    var dlg = document.createElement('dialog');
+    dlg.className = 'bpv-dialog';
+    var card = document.createElement('div');
+    card.className = 'bpv-card';
+    card.style.width = 'min(440px, calc(100vw - 32px))';
+    var h = document.createElement('h3'); h.className = 'bpv-title';
+    h.textContent = '收件箱' + (件们.length ? '（' + 件们.length + ' 件待你）' : '（空）');
+    card.appendChild(h);
+    if (管) {
+      var 管线 = document.createElement('p'); 管线.className = 'bpv-note';
+      管线.textContent = '总管：' + (管.编号 || '—') + (管.状态 ? '（' + 管.状态 + '）' : '');
+      card.appendChild(管线);
+    }
+    if (!件们.length) {
+      var 空 = document.createElement('p'); 空.className = 'bpv-note'; 空.textContent = '收件箱是空的（没有待你的收件）。';
+      card.appendChild(空);
+    }
+    for (var i = 0; i < 件们.length; i++) {
+      var 件 = 件们[i];
+      var 行 = document.createElement('div');
+      行.style.cssText = 'border-top:1px solid var(--at-border-subtle,#2a2d33);padding:8px 0;' + (件.节点 ? 'cursor:pointer;' : '');
+      var 头 = document.createElement('div'); 头.style.cssText = 'display:flex;gap:6px;align-items:center;font-size:12px;opacity:.85';
+      var 一号 = document.createElement('span'); 一号.textContent = String(件.节点 || '—');
+      var 类 = document.createElement('span'); 类.textContent = '类：' + String(件.类 || '—');
+      头.appendChild(一号); 头.appendChild(类);
+      if (件.时间) { var 时 = document.createElement('span'); 时.style.marginLeft = 'auto'; 时.textContent = String(件.时间).slice(0, 19).replace('T', ' '); 头.appendChild(时); }
+      行.appendChild(头);
+      var 文 = document.createElement('div'); 文.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-size:12.5px;margin-top:3px';
+      文.textContent = String(件.内容 || '（无内容）').slice(0, 2000);
+      行.appendChild(文);
+      if (件.节点) { 行.title = '点一下＝对 ' + 件.节点 + ' 说话'; 行.addEventListener('click', function () { var 号 = String(this.__号 || ''); try { dlg.close(); } catch (e) {} if (号) { 最近节点 = 号; 开说话表单(); } }); 行.__号 = String(件.节点); }
+      card.appendChild(行);
+    }
+    var foot = document.createElement('div'); foot.className = 'bpv-foot';
+    var 关 = document.createElement('button'); 关.type = 'button'; 关.className = 'bpv-btn'; 关.textContent = '关闭'; 关.title = '关闭（Esc）';
+    关.addEventListener('click', function () { try { dlg.close(); } catch (e) {} });
+    foot.appendChild(关); card.appendChild(foot);
+    dlg.appendChild(card);
+    dlg.addEventListener('close', function () { dlg.remove(); }, { once: true });
+    document.body.appendChild(dlg);
+    try { dlg.showModal(); } catch (e) { dlg.remove(); }
+  }
+  document.getElementById('inbox').addEventListener('click', function () {
+    if (!streamProject) { status('先选中一个项目', 'warn'); return; }
+    开收件箱();
   });
   if (!渲染器可用()) status('canvas 包未就绪（MirrorRender 缺失）');
   loadProjects(true);
