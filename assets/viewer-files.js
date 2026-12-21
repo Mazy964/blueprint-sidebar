@@ -242,11 +242,15 @@
       开.type = 'button'; 开.className = 'bpv-btn'; 开.textContent = '打开';
       开.title = '用系统默认应用打开（POST artifact-open）';
       开.addEventListener('click', function () { 打开(item); });
-      var 位 = document.createElement('button');
-      位.type = 'button'; 位.className = 'bpv-btn'; 位.textContent = '定位';
-      位.title = '在文件夹中显示（POST artifact-reveal）';
-      位.addEventListener('click', function () { 定位(item); });
-      钮.appendChild(开); 钮.appendChild(位);
+      /* F-LOW-2（t68 顺修）：url 类卡（item.url 非空）只留「打开」，不渲染「定位」钮（否则 artifact-reveal 带 undefined path 去 POST）。 */
+      钮.appendChild(开);
+      if (!item.url) {
+        var 位 = document.createElement('button');
+        位.type = 'button'; 位.className = 'bpv-btn'; 位.textContent = '定位';
+        位.title = '在文件夹中显示（POST artifact-reveal）';
+        位.addEventListener('click', function () { 定位(item); });
+        钮.appendChild(位);
+      }
       foot.appendChild(钮);
       card.appendChild(foot);
       return card;
@@ -362,7 +366,7 @@
       try { if (controller) controller.abort(); } catch (e) { }
       controller = 新控制器();
       var signal = controller.signal;
-      预览释放(false); 撤链接();
+      撤链接(); /* F-LOW-1（t68 顺修）：预览释放(false) 挪到网格清空后（旧卡 disconnect 后才收得到） */
       if (响) els.状态.textContent = '正在读取材料…';
       var params = { session: 查.session, view: 'used', scope: 查.scope, offset: String(查.offset), limit: String(LIMIT) };
       if (查.query) params.query = 查.query;
@@ -386,6 +390,7 @@
         els.状态.textContent = 总数 ? (from + '–' + to + ' / ' + 总数 + ' 项') : '没有匹配的材料';
         if (Array.isArray(data.warnings) && data.warnings.length) els.状态.textContent += '；' + data.warnings.join('；');
         while (els.网格.firstChild) els.网格.removeChild(els.网格.firstChild);
+        预览释放(false); /* F-LOW-1（t68 顺修）：先清网格（旧卡已 disconnect）再释放上一代 preview entries；原在 fetch 前调时旧卡还在 DOM，删不到 */
         for (var i = 0; i < items.length; i++) {
           try { els.网格.appendChild(造卡(items[i])); } catch (e) { }
         }

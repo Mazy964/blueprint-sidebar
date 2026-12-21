@@ -89,7 +89,8 @@
       if (!件们.length || !管) { 拆坞(); return; } /* 空件/无总管（零节点项目）不画（设计 §4） */
       var 卡 = 锚卡(管);
       if (!卡) { 拆坞(); return; } /* 总管卡未渲染（树刚切换/首帧未到）→ 不画，下一触发再试 */
-      var 签 = JSON.stringify([件们, 管.编号, 卡.offsetLeft, 卡.offsetTop, 卡.offsetWidth]);
+      /* I-L1（t68 顺修）：签名补 卡.offsetHeight——锚卡变高（如缩略二行）而件们/编号/左上宽不变时也要重定位，坞 top 才不落在旧卡底。 */
+      var 签 = JSON.stringify([件们, 管.编号, 卡.offsetLeft, 卡.offsetTop, 卡.offsetWidth, 卡.offsetHeight]);
       if (坞 && 签 === 画签) return; /* 内容与锚位都没变：不重建 */
       拆坞();
       画签 = 签;
