@@ -814,6 +814,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     if (info) body.关键信息 = info;
     if (模型) body.模型 = 模型; /* v27（t20 P0）：节点自己的模型/思考强度 → 平台入口:670 设节点模型 */
     if (类型) body.类型 = 类型; /* v29：普通/专家（平台入口:744 类型:要.类型||'普通'） */
+    if (类型 && 类型 !== '普通' && 类型 !== '专家' && window.BpvExtNode) { var 外部模型 = window.BpvExtNode.当前模型(); if (外部模型) body.外部模型 = 外部模型; } /* P5·S（t97）：外置节点 外部模型:{model,effort}（viewer-extnode.js） */
     if (大师) body.大师 = 大师; /* v29：专家＝自定义节点名（平台入口:744 专家:要.大师||null） */
     if (继承上下文 && parent) body.继承上下文 = true; /* P4·P（t76）：勾选时带上；平台入口:740 要继承 = 继承上下文===true && 上一层非空 && 新节点非外部类型 */
     var 果 = await 平台操作(body);
