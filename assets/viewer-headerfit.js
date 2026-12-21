@@ -1,6 +1,6 @@
 /* Blueprint 侧栏 viewer·窄屏 header 适配（P5·V，assets/viewer-headerfit.js，window.BpvHeaderFit v1，2026-12-22 writer-ds，t100）。
    契约 = docs/p6-headerfit-design.md（t96）。v37 挂载点 viewer.html:122，defer；404 静默。
-   纯新增、零共享改动：仅注入 1 个 style#bpv-headerfit-style（@media max-width:640px 的 wrap+紧凑规则）
+   纯新增、零共享改动：仅注入 1 个 style#bpv-headerfit-style（@media max-width:1100px 的 wrap+紧凑规则）
    和 1 个 ResizeObserver(header) —— 把 Math.ceil(header 实测高) 写 documentElement.style['--bpv-hf-top']，
    让窄屏 #viewport {top:var(--bpv-hf-top,37px)} 跟着换行后的 header 底（原 viewer top:37 写死）。
    无 BpvHost/无网络请求/无定时器/无轮询/无其他观察器；不改 DOM 文案/顺序、不隐藏钮、不做 icon-only。
@@ -12,10 +12,10 @@
   if (window.BpvHeaderFit) return; /* 幂等 */
 
   var VERSION = 1;
-  var MAX_WIDTH = 640;
-  var MQ = '(max-width: 640px)';
+  var MAX_WIDTH = 1100;
+  var MQ = '(max-width: 1100px)';
   var CSS = [
-    '@media (max-width: 640px) {',
+    '@media (max-width: 1100px) {',
     '  header { flex-wrap: wrap; gap: 4px 6px; padding: 4px 6px; align-items: center; }',
     '  header button { white-space: nowrap; padding: 3px 8px; font-size: 11.5px; gap: 4px; min-height: 26px; }',
     '  header button.bpv-guide-open { width: 26px; min-width: 26px; height: 26px; padding: 0; }',
