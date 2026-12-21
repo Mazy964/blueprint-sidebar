@@ -254,7 +254,13 @@
     空钮 = document.createElement('button');
     空钮.type = 'button';
     空钮.id = 'bpv-empty-add';
-    空钮.innerHTML = '<i>＋</i><span>加第一个节点</span>';
+    /* J-L1（t68 顺修）：常量 innerHTML→createElement+textContent（DOM 结构/样式同原：i『＋』+ span『加第一个节点』），去掉 innerHTML。 */
+    var 空I = document.createElement('i');
+    空I.textContent = '＋';
+    var 空字 = document.createElement('span');
+    空字.textContent = '加第一个节点';
+    空钮.appendChild(空I);
+    空钮.appendChild(空字);
     空钮.title = '加第一个节点（开加节点表单，根层）';
     空钮.setAttribute('aria-label', '加第一个节点');
     空钮.addEventListener('pointerdown', function (e) { try { e.stopPropagation(); } catch (err) { } });
@@ -272,7 +278,19 @@
     建空钮();
     挂观察器();
     window.addEventListener('bpv-frame', function () { 同步(); }); /* SSE 帧兜底（设计 §2.5） */
+    window.addEventListener('pagehide', 收场, { once: true }); /* J-L2（t68 顺修）：离页收场（见 收场()） */
     同步();
+  }
+
+  /* J-L2（t68 顺修）：pagehide once 收场——观察器断开、摘三类加号钮（根钮/空钮/所有卡钮）、清空引用（照 planreview 收场同款）。 */
+  function 收场() {
+    try { if (观察器) 观察器.disconnect(); } catch (e) { }
+    观察器 = null;
+    try { if (根钮) 根钮.remove(); } catch (e) { }
+    try { if (空钮) 空钮.remove(); } catch (e) { }
+    for (var k in 卡钮们) { try { 卡钮们[k].remove(); } catch (e) { } }
+    卡钮们 = {};
+    根钮 = null; 空钮 = null;
   }
 
   window.BpvAdd = {
