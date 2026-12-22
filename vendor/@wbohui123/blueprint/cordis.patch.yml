@@ -1,0 +1,47 @@
+# Blueprint 新版的宿主接线（2026-11-09）。
+# 节点：注册 preset（11-21 起不设成默认；节点组装单在 agent.cordis.yml，只挂宿主 @wbohui123/blueprint-host，其余是 dsh 自带的；插件在 plugins/、预设在 presets/）。
+# 界面：搬回来的 Blueprint 前端（他 11-09「我们现在要把 blueprint 搬回来……保留所有前端的同时让 blueprint 的结构最精简」）。
+#   浏览器那半原样：layout、canvas、brand、files、media；宿主那半是瘦身后的 studio，读 信息.db。
+# 旧版的整套接线在 回收站/旧系统-2026-11-09/blueprint/。
+# 11-21 用户：「装上 dsh 还是原样」。不再改 dsh 的全局设置：默认预设、官方标志、预览版说明、Key 引导、右侧浏览器、忙时回车都照 dsh 自己的。
+# 节点会话自己点名 blueprint 预设（host 会话.js、新项目.js、意义.js、影子.js、layout 分身草稿.js）；节点忙时插话在宿主里只对节点会话做（host 节点插件 忙时插话）。
+# 只剩这一条：dsh 的外壳由 Blueprint 的 layout 代管——它带着 dsh 原生的整页框架，默认画 dsh 原样，点「Blueprint」才换成 Blueprint（layout 界面模式.js）。
+- id: ui-layout
+  disabled: true
+- insert:
+    - id: preset-blueprint
+      name: '@wbohui123/blueprint/register-preset'
+    - id: blueprint-layout
+      name: '@wbohui123/blueprint-layout'
+    - id: blueprint-canvas
+      name: '@wbohui123/blueprint-canvas'
+    - id: blueprint-brand
+      name: '@wbohui123/blueprint-brand'
+    - id: blueprint-files
+      name: '@wbohui123/blueprint-files'
+    - id: blueprint-media-page
+      name: '@wbohui123/blueprint-media'
+    # 驾驶舱（11-13）：左窗「插槽」「任务」、全局设置里的「底座」「预设」（读写 /studio/api/platform）。
+    - id: blueprint-platform
+      name: '@wbohui123/blueprint-platform'
+    # 界面里的终端面板：终端注册表和当前系统的 shell。终端接口（terminal-controller）dsh-web-app 自己就插了，这里不再插第二遍——
+    # 一字不差的同名行会让 dsh 以为 Blueprint 的条目还在用，插件页卸不掉 Blueprint（12-02 撞过）。
+    - id: terminal-registry
+      name: '@deepseek-ai/dsh-terminal'
+    - id: terminal-bash
+      name: '@deepseek-ai/dsh-terminal-bash'
+      disabled: !!js process.platform === 'win32'
+    - id: terminal-pwsh
+      name: '@deepseek-ai/dsh-terminal-bash'
+      disabled: !!js process.platform !== 'win32'
+      config:
+        shellDialect: pwsh
+    # Codex、Claude Code（11-30）：不再插 dsh 的 Codex 提供方那一行。Blueprint 的 Codex／Claude Code 节点自己起程序（defaults 外部agent），
+    # 只要提供方的包在（程序位置、登录检测从包里找），模型和写入权限照节点自己的设置。包由「Agent 选择」页的安装按钮装（只装包、不启用官方插件），
+    # 用户自己在插件页启用了官方的也行：官方插件挂的 subagent_codex、subagent_claude_code 由节点插件在节点身上拿掉（host 外部委派.js），
+    # 不靠这里的先后——补丁按插件安装顺序叠，后装的同名行会整个盖掉先装的。
+    # 界面的宿主那半：挂到 /studio，读 信息.db（项目名单、节点树、节点信息、清单）、会话、产物、文件。
+    - id: blueprint-studio
+      name: '@wbohui123/blueprint-studio'
+    - id: blueprint-media
+      name: '@wbohui123/blueprint-studio/media-settings'

@@ -7,8 +7,7 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve, isAbsolute, dirname } from 'node:path'
-import { createRequire } from 'node:module'
+import { join, resolve, isAbsolute } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 
@@ -19,9 +18,10 @@ export const 插法们 = Object.freeze(['insert', 'shadow', 'mount'])
 // 11-13 晚撤了 messaging（节点间通信）；11-22 段二撤了关卡，交接验证（handover）、人的通道（human）跟着撤。
 export const 底座们 = Object.freeze(['memory', 'workspace', 'merge', 'skills'])
 
-/** bundle 根（`blueprint/`）：桌面版里各包是拷进 node_modules 的，先按包名找；源码里按相对位置。 */
+/** bundle 根（`blueprint/`）：W18 独立化——先用随 vendor 的兄弟目录（含 package.json 才认），不再解析已装 @wbohui123 包。 */
 export const bundle根 = (() => {
-  try { return dirname(createRequire(import.meta.url).resolve('@wbohui123/blueprint/package.json')) } catch {}
+  const 本地bundle根 = fileURLToPath(new URL('../../blueprint/', import.meta.url))
+  if (existsSync(join(本地bundle根, 'package.json'))) return 本地bundle根
   return fileURLToPath(new URL('../../../', import.meta.url))
 })()
 /** Blueprint 自带的那一层：bundle 根下的 `plugins/`。 */
