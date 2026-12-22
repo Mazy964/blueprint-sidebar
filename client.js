@@ -34,11 +34,9 @@
 //     无人收，无害降级。
 //   ⑥ hello 握手：BpvNav 就绪时发 {action:'hello'}，宿主把已知主视图会话补发一条（覆盖
 //     iframe 重载错过变化推送的场景）。
-//   ⑦ 页内模块注入（『页内模块容错加载』的宿主侧）：iframe load 后同源注入
-//     <script src="/blueprint-view/assets/viewer-nav.js">（文档内 id 唯一、onerror 自摘除）。
-//     【如实标注】index.js v22 未挂该资产路由 → 注入 404 → note 一条（模块就位未激活，旧协议
-//     不受影响）；index.js 挂上该路由（一行：伺服 ./assets/viewer-nav.js）即刻全链生效，
-//     本文件与 viewer.html 均无需再改。
+//   ⑦ 页内模块就位：viewer.html 已 defer 引入 viewer-nav.js（index.js v23 已挂 assets 路由）。
+//     宿主 iframe load 后只在文档里没有同 src 的 script 时才兜底注入（F5 预检 → 双载 0）；
+//     onerror 自摘除，模块缺席旧协议照常。模块幂等（window.BpvNav）。
 //   标签注册逻辑零回归（任务③）：tabDefinition、sidebarRightTabs 注入+幂等注册、
 //   sidebar.right.pane.tab 单 key、guide actions 四块一行未动；CanvasHost 仅加 ref。
 // v19 变更（对照 blueprint-b2lite-audit.md，只动实现不动架构）：
@@ -118,17 +116,18 @@ window.__ModuleLoader__.load({
     }
 
     function injectNavModule() {
-      /* 同源（审计 D1:133，iframe 无 sandbox）注入页内导航模块；每文档只挂一次；加载失败自摘除。
-         index.js v22 无该路由 → 404 → note 如实标注（模块就位未激活，旧协议不受影响）。 */
+      /* 同源（审计 D1:133，iframe 无 sandbox）页内导航模块兜底；viewer.html defer 已带时不注入（F5）。
+         index.js v23 已挂 assets 路由；加载失败自摘除并 note，旧协议不受影响。 */
       try {
         const doc = iframeEl && iframeEl.contentDocument;
         if (!doc || !doc.body || doc.getElementById(NAV_SCRIPT_ID)) return;
+        if (doc.querySelector('script[src$="viewer-nav.js"]')) return; /* W11·F5：defer 已带 → 不双载 */
         const script = doc.createElement("script");
         script.id = NAV_SCRIPT_ID;
         script.src = NAV_ASSET;
         script.onerror = function () {
           try { script.remove(); } catch { }
-          note("nav-module-unavailable", NAV_ASSET + " 加载失败（index.js 未挂该路由？）；旧协议不受影响");
+          note("nav-module-unavailable", NAV_ASSET + " 加载失败；旧协议不受影响");
         };
         doc.body.appendChild(script);
       } catch (error) { diag("nav-inject-fail", (error && error.message) || String(error), error && error.stack); }
@@ -168,15 +167,19 @@ window.__ModuleLoader__.load({
         try {
           const snap = typeof list.getSnapshot === "function" ? list.getSnapshot() : null;
           const byId = (snap && snap.byId) || {};
-          let current = null, cwd = null;
-          for (const key in byId) {
+          let current = null, cwd = null, mainHits = 0;
+          /* GLM#6 / W11·P2：用稳定键序（Object.keys.sort），多 mainView 保留时不再依赖 for…in 的对象键序。 */
+          for (const key of Object.keys(byId).sort()) {
             const row = byId[key];
             if (row && row.retainedBy && (row.retainedBy.mainView || 0) > 0) {
-              current = row.id != null ? String(row.id) : key;
-              cwd = row.cwd != null ? String(row.cwd) : null;
-              break;
+              mainHits++;
+              if (current === null) {
+                current = row.id != null ? String(row.id) : key;
+                cwd = row.cwd != null ? String(row.cwd) : null;
+              }
             }
           }
+          if (mainHits > 1) diag("nav-sessions-multi-mainview", "mainView 保留命中 " + mainHits + " 条，取字典序首条 " + current, "");
           if (current === last) return;
           last = current;
           hostSession = { session: current, 项目: cwd };
@@ -242,13 +245,13 @@ window.__ModuleLoader__.load({
         return;
       }
       if (openInFlight) { note("open-session-dedupe", "上一次 openSession 尚在处理，本次忽略"); return; }
-      lastOpen = { session: session, at: now };
       try {
         const ws = ctxRef && typeof ctxRef.get === "function" ? ctxRef.get("uiWorkspace") : null;
         if (!ws || typeof ws.openSession !== "function") {
           diag("open-session-unavailable", "uiWorkspace 服务不可用（宿主未提供）" + (项目 ? "；项目=" + 项目 : ""), "");
           return;
         }
+        lastOpen = { session: session, at: now }; /* W11·F6：ws 可用后才落防重入标记，失败不吞 800ms 内重试 */
         openInFlight = true;
         try { ws.openSession(session); }
         finally { openInFlight = false; }
