@@ -26,7 +26,6 @@
 //   （canvas 包升级后重启 DSH 生效——设计取舍而非 bug，见审计 A5 注记）。
 // W18（12-22）：独立化——canvas 改读 vendor 相对路径；apply 里先自挂 vendored studio（/bp-studio），
 //   不再 require.resolve 已安装的上游包；inject 合并 studio 的 4 项。
-import { appendFileSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
