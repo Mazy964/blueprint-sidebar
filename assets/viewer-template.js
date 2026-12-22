@@ -227,7 +227,7 @@
       var 结果 = null, 错 = '';
       try {
         var 问 = new URLSearchParams({ 项目: 项目, 加节点: '1' });
-        var resp = await fetch('/studio/api/platform?' + 问.toString(), { credentials: 'same-origin', cache: 'no-store' });
+        var resp = await fetch('/bp-studio/api/platform?' + 问.toString(), { credentials: 'same-origin', cache: 'no-store' });
         var data = null;
         try { data = await resp.json(); } catch (parseError) { data = null; }
         if (!resp.ok) 错 = (data && data.message) || ('HTTP ' + resp.status);

@@ -7,7 +7,7 @@
      选择浮层，候选过滤照 canvas:8258）→ POST {动作:'接入独立节点', 编号, 上一层}（平台入口:810-817，
      错误『这个节点已不再独立摆放』/『请选择要接到的节点』）；钮仅多树独立根画（canvas:835，n.可接入，
      台树计算 canvas:1800-1803），单树项目永不出现属预期（ops-api §2.9 低频）。
-   ③节点信息面板——GET /studio/api/node-information?项目=<>&id=<编号>（canvas:6757-6758 契约；注意
+   ③节点信息面板——GET /bp-studio/api/node-information?项目=<>&id=<编号>（canvas:6757-6758 契约；注意
      query 参数名是 id、值是节点编号；错误也回 200+{ok:false,message}，studio 节点信息.js:59——先判
      data.ok 再判 HTTP）→ 浮层卡片展示 名字/描述/状态/会话/大师/关键信息（value.{name,描述,state,
      session,大师,文件,文件位}，字段容缺）；UI 用 .bpv-* 设计语言（t2/v24 已立的令牌体系，
@@ -35,7 +35,7 @@
         （建议传函数：切项目后不用重注册；字符串会过期，届时回退 localStorage『bp-view-project』）
      getTree()|currentTree        → 当前台树（含 方案们/待删/树根/可接入，canvas:1722-1805；
         getTree 建议传函数，currentTree 对象引用在 viewer 重渲染后会过期）
-     平台操作(body)               → POST /studio/api/platform 通道（缺省→本模块自带 fetch 封装，
+     平台操作(body)               → POST /bp-studio/api/platform 通道（缺省→本模块自带 fetch 封装，
         返回形状 {ok:true,value}|{ok:false,message}，绝不外抛）
      loadTree(project)            → 写动作后建后即读（缺省→跳过，靠 viewer 既有 SSE/5s 轮询兜底）
      status(text, tone)           → 顶栏状态栏（缺省→window.status 函数→#status 元素→console）
@@ -98,7 +98,7 @@
       try { return localStorage.getItem('bp-view-project') || null; } catch (e) { return null; }
     }
 
-    /* 平台写：POST /studio/api/platform（canvas:6597-6598 同通道）。api 表给了 平台操作 就用它
+    /* 平台写：POST /bp-studio/api/platform（canvas:6597-6598 同通道）。api 表给了 平台操作 就用它
        （与画布显示的项目保持一致）；否则自带 fetch 封装（绝对路径+凭据，B3/B4 判定顺序同 viewer v24）。 */
     async function 平台写(body) {
       if (api && typeof api.平台操作 === 'function') {
@@ -108,7 +108,7 @@
       var 项目 = 当前项目();
       if (!项目) return { ok: false, message: '还没有项目' };
       try {
-        var resp = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin',
+        var resp = await fetch('/bp-studio/api/platform', { method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(Object.assign({ 项目: 项目 }, body)) });
         var data = null;
@@ -118,13 +118,13 @@
       } catch (error) { return { ok: false, message: (error && error.message) || String(error) }; }
     }
 
-    /* 读节点档案：GET /studio/api/node-information?项目&id=编号（canvas:6757-6758 契约，含
+    /* 读节点档案：GET /bp-studio/api/node-information?项目&id=编号（canvas:6757-6758 契约，含
        credentials+no-store）。错误也回 200+{ok:false,message}（studio 节点信息.js:59）——先判 data.ok。 */
     async function 读档案(编号) {
       var 项目 = 当前项目();
       if (!项目) return { ok: false, message: '还没有项目' };
       try {
-        var resp = await fetch('/studio/api/node-information?' + new URLSearchParams({ 项目: 项目, id: String(编号) }),
+        var resp = await fetch('/bp-studio/api/node-information?' + new URLSearchParams({ 项目: 项目, id: String(编号) }),
           { credentials: 'same-origin', cache: 'no-store' });
         var data = null;
         try { data = await resp.json(); } catch (parseError) { }
@@ -143,7 +143,7 @@
       return 最近台树 || null;
     }
 
-    /* 兜底自拉台树：GET /studio/api/history?项目&要=树&首屏=1（viewer.html:388-392 同款）→
+    /* 兜底自拉台树：GET /bp-studio/api/history?项目&要=树&首屏=1（viewer.html:388-392 同款）→
        树形状判定同 viewer.html:316-317 → window.__BpView.台树 变换（canvas 手术暴露的全局，
        viewer.html:361 同款用法；缺手术时退回原始树）。拉不到回 null，不报错（调用方给弱提示）。 */
     async function 取台树() {
@@ -152,7 +152,7 @@
       var 项目 = 当前项目();
       if (!项目) return null;
       try {
-        var resp = await fetch('/studio/api/history?' + new URLSearchParams({ 项目: 项目, 要: '树', 首屏: '1' }),
+        var resp = await fetch('/bp-studio/api/history?' + new URLSearchParams({ 项目: 项目, 要: '树', 首屏: '1' }),
           { credentials: 'same-origin' });
         if (!resp.ok) return null;
         var data = null;

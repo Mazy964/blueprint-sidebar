@@ -3,7 +3,7 @@
    v1 最小闭环 = 收帧 → 角标 → 答题 → respond → ask_done 收尾：节点用 ask_user_question 提问 →
    studio 推 blueprint.ask 帧（v33 viewer SSE 已把它原样派发成 bpv-frame 事件，viewer.html:620）→
    本模块右下挂『N 件待答』角标（fixed 不遮砖、零待答零足迹）→ 点开问卷卡（题文+单选/多选+自填，
-   一帧多题分页逐题作答一次提交）→ POST /studio/api/rpc respond 提交/撤 → ask_done 帧收尾。
+   一帧多题分页逐题作答一次提交）→ POST /bp-studio/api/rpc respond 提交/撤 → ask_done 帧收尾。
    ═══ 帧契约（全部行号实证于设计档 §1）═══
    blueprint.ask {kind:question, rpcId, session, questions:[{id,question,header?,detail?,
      options?:[{label}], multiSelect?, intent?}]}（问答链.js:41）；kind:approval 另带
@@ -126,10 +126,10 @@
     }
   }
 
-  /* ── 自有 RPC fetch：POST /studio/api/rpc（B3/B4 同构：先 HTTP 层再 data.ok，message 原文带回） ── */
+  /* ── 自有 RPC fetch：POST /bp-studio/api/rpc（B3/B4 同构：先 HTTP 层再 data.ok，message 原文带回） ── */
   async function rpc(body) {
     try {
-      var resp = await fetch('/studio/api/rpc', { method: 'POST', credentials: 'same-origin',
+      var resp = await fetch('/bp-studio/api/rpc', { method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       var data = null;
       try { data = await resp.json(); } catch (parseError) { }

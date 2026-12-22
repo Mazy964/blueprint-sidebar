@@ -1,7 +1,7 @@
 /* Blueprint 侧栏 viewer·对话阅读面 M1（W13·C，assets/viewer-convo.js，window.BpvConvo v1，2026-12-22 writer-ds2，t172）。
    契约 = docs/w13-convo-design.md（134 行）；v43 挂载点 viewer.html:132（defer，404 静默）；纯新增、零共享改动。
    入口 = #stage capture dblclick → .nbrick[data-brick] → getTree().nodes 找 node.会话（不动单击=进 DSH）；
-   只读：开一次 1× GET /studio/api/history?session&要=对话&首屏=1（0 POST/0 介入/0 轮询/0 observer）；
+   只读：开一次 1× GET /bp-studio/api/history?session&要=对话&首屏=1（0 POST/0 介入/0 轮询/0 observer）；
    M1 渲染 = message(user/assistant) 连续正文 + blueprint.turn_tail 分隔 + blueprint.ask 金纸条；其余跳过。
    三重 stale 守卫：换开（当前.dialog !== dlg）/项目切走（getProject() !== 项目 → dlg.close()）/dlg 已关；
    dialog 关闭（Esc/native/×/backdrop）→ close→清理 remove；全 createElement/textContent（无 innerHTML）。 */
@@ -213,7 +213,7 @@
     if (体) 体.textContent = '读对话…';
     var resp = null;
     try {
-      resp = await fetch('/studio/api/history?' + new URLSearchParams({ session: session, 要: '对话', 首屏: '1' }),
+      resp = await fetch('/bp-studio/api/history?' + new URLSearchParams({ session: session, 要: '对话', 首屏: '1' }),
         { credentials: 'same-origin', cache: 'no-store' });
     } catch (error) {
       if (!活(dlg)) return;

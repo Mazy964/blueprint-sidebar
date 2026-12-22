@@ -4,7 +4,7 @@
    (defer，404 静默)；宿主 BpvHost (getTree 节点候选/status；不用 平台操作/loadTree——纯读模块)。
 
    v1 闭环（设计 §0）：左下角常驻 pill 入口 -> dialog 画廊（节点锚定下拉+范围三选+搜索 Enter+
-   类型下拉+刷新+分页）-> GET /studio/api/materials?view=used（session=节点会话号、scope、
+   类型下拉+刷新+分页）-> GET /bp-studio/api/materials?view=used（session=节点会话号、scope、
    offset/limit=60/query/kind——设计 §2.1 逐字段）-> 16:9 卡片网格 -> 预览 GET material-preview
    (图片 blob->img / 文档 JSON 摘要；dsh-app 源无 blueprintDesktop 桥与 http 端口，不走
    studio/preview 地址——设计 §2.2 根因) -> 打开 POST artifact-open / 定位 POST artifact-reveal
@@ -169,7 +169,7 @@
     function 取预览(槽, item) {
       return function (signal, entry) {
         var 路径 = (item.cover && item.cover.path) || item.path;
-        return fetch('/studio/api/material-preview?' + new URLSearchParams({ session: item.session, path: String(路径 || '') }),
+        return fetch('/bp-studio/api/material-preview?' + new URLSearchParams({ session: item.session, path: String(路径 || '') }),
           { credentials: 'same-origin', signal: signal, cache: 'no-store' })
           .then(function (response) {
             if (!response.ok) throw new Error('preview');
@@ -199,7 +199,7 @@
       var body = { session: item.session, path: item.path };
       提示('正在' + (端点.indexOf('reveal') >= 0 ? '定位' : '打开') + ' ' + (item.title || item.path || '') + '…', 'running');
       try {
-        var resp = await fetch('/studio/api/' + 端点, { method: 'POST', credentials: 'same-origin',
+        var resp = await fetch('/bp-studio/api/' + 端点, { method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         var data = null;
         try { data = await resp.json(); } catch (parseError) { }
@@ -372,7 +372,7 @@
       if (查.query) params.query = 查.query;
       if (查.kind) params.kind = 查.kind;
       try {
-        var resp = await fetch('/studio/api/materials?' + new URLSearchParams(params),
+        var resp = await fetch('/bp-studio/api/materials?' + new URLSearchParams(params),
           { credentials: 'same-origin', signal: signal, cache: 'no-store' });
         if (!resp.ok) { if (rev === revision) els.状态.textContent = 'HTTP ' + resp.status; return; }
         var data = null;

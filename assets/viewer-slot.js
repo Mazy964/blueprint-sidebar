@@ -1,7 +1,7 @@
 /* Blueprint 侧栏 viewer 页内模块·插槽页（P4·R，assets/viewer-slot.js，window.BpvSlot v1，2026-12-21 writer-ds，t78）。
    契约 = docs/p5-slot-design.md（t74）。上游：canvas 2.0.10 卡片扳手已 11-26 撤（client.js:830-831），
    我方 viewer.html:483-486 没传 onOpenPlugins 无左窗；v1 入口=顶栏自注入「插槽」钮→dialog（节点下拉）。
-   读 = 模块自有同源 GET /studio/api/platform?项目=<path> → 平台视图（目录 + 节点们.插件们/不要们）。
+   读 = 模块自有同源 GET /bp-studio/api/platform?项目=<path> → 平台视图（目录 + 节点们.插件们/不要们）。
    写 = 固定 node:<编号> 层三动作（走 BpvHost.平台操作，自动带项目；成功直接用返回完整平台视图重画，不 loadTree）：
      拿走 {动作:'拿走', 编号, 插件, 层:'node:<编号>'}（首击确认，再击才发）；
      放回 {动作:'放回', 插件, 层:不要项.在范围}（仅 在范围===node:<编号> 的给按钮）；
@@ -197,12 +197,12 @@
     try { if (d.open) d.close(); else 清理(); } catch (e) { 清理(); }
   }
 
-  /* ── 读视图：GET /studio/api/platform?项目=… ── */
+  /* ── 读视图：GET /bp-studio/api/platform?项目=… ── */
   async function 读视图(项目, 起始编号, 保留选块) {
     var my = ++rev;
     读中 = true;
     if (els) 写消息('读取平台视图…', '');
-    var url = '/studio/api/platform?' + new URLSearchParams({ 项目: 项目 }).toString();
+    var url = '/bp-studio/api/platform?' + new URLSearchParams({ 项目: 项目 }).toString();
     try {
       var resp = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
       var data = null;
