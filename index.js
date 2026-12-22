@@ -26,6 +26,7 @@
 //   （canvas 包升级后重启 DSH 生效——设计取舍而非 bug，见审计 A5 注记）。
 // W18（12-22）：独立化——canvas 改读 vendor 相对路径；apply 里先自挂 vendored studio（/bp-studio），
 //   不再 require.resolve 已安装的上游包；inject 合并 studio 的 4 项。
+import { appendFileSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
@@ -100,7 +101,8 @@ async function projectList(logger, { fresh = false } = {}) {
 export function apply(ctx) {
   /* W18：studio 后端由 vendored 快照自挂；W20：挂 /bp-studio，与上游同名旧前缀分离，互不冲突。 */
   let studioDispose = null
-  try { studioDispose = studioApply(ctx, { mount: '/bp-studio' }) } catch (e) { log(ctx.logger, 'studio 挂载失败：' + (e && e.message)) }
+  const __dbg = (m) => { try { appendFileSync(join(homedir(), '.dsh', 'bpv-studio-debug.log'), new Date().toISOString() + ' ' + m + '\n') } catch {} }
+  try { studioDispose = studioApply(ctx, { mount: '/bp-studio' }); __dbg('studioApply OK; dispose=' + typeof studioDispose) } catch (e) { log(ctx.logger, 'studio 挂载失败：' + (e && e.message)); __dbg('studioApply THREW: ' + String(e && e.stack || e)) }
   /* W19：vendored blueprint preset 注册（agentPresets.register；async → .catch 记 log，不阻断 /blueprint-view）。 */
   try {
     Promise.resolve(presetApply(ctx)).catch(e => log(ctx.logger, 'preset 注册失败：' + (e && e.message)))
