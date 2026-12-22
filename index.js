@@ -31,9 +31,10 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { apply as studioApply, inject as studioInject } from './vendor/node_modules/@wbohui123/blueprint-studio/src/index.js'
+import { apply as presetApply, inject as presetInject } from './vendor/node_modules/@wbohui123/blueprint/register-preset.mjs'
 
 export const name = 'blueprint-sidebar-entry'
-export const inject = ['webServer', ...studioInject.filter(x => x !== 'webServer')]
+export const inject = [...new Set(['webServer', ...studioInject, ...presetInject])]
 
 // W18·独立化：canvas 读随仓 vendor 快照（不再 require.resolve 已安装的 @wbohui123 包）。
 const canvasClientPath = fileURLToPath(new URL('./vendor/node_modules/@wbohui123/blueprint-canvas/client.js', import.meta.url))
@@ -100,6 +101,10 @@ export function apply(ctx) {
   /* W18：studio 后端由 vendored 快照自挂（默认 /studio；profile 需禁用上游 blueprint-studio 防双挂）。 */
   let studioDispose = null
   try { studioDispose = studioApply(ctx, {}) } catch (e) { log(ctx.logger, 'studio 挂载失败：' + (e && e.message)) }
+  /* W19：vendored blueprint preset 注册（agentPresets.register；async → .catch 记 log，不阻断 /blueprint-view）。 */
+  try {
+    Promise.resolve(presetApply(ctx)).catch(e => log(ctx.logger, 'preset 注册失败：' + (e && e.message)))
+  } catch (e) { log(ctx.logger, 'preset 注册失败：' + (e && e.message)) }
   const mount = '/blueprint-view'
 
   // W18：canvas 已 vendored（读固定路径；成功结果仍常驻 bundleCache）。
