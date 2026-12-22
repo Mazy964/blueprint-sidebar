@@ -64,7 +64,7 @@ let projectsCache = null // { at, value }
 async function projectList(logger, { fresh = false } = {}) {
   if (!fresh && projectsCache && Date.now() - projectsCache.at < PROJECTS_TTL_MS) return projectsCache.value
   const home = process.env.DSH_HOME || join(homedir(), '.dsh')
-  const store = join(home, 'blueprint', '项目存储.json')
+  const store = join(home, 'blueprint-sidebar', '项目存储.json')
   let roots = []
   let problem = null
   try {
