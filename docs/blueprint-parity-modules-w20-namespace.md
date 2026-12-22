@@ -15,3 +15,8 @@
 - static：grep 无 /studio 残留（除 docs）；preset id 一致。
 - mock ctx：/bp-studio 挂载、viewer 路由仍 /blueprint-view。
 - 重启后：我们的（/bp-studio/... 200）与上游（/studio/... 200）同活；n=6；两个 preset（blueprint + blueprint-sidebar）都注册。
+
+## W20.1 补漏（t206 O1）
+- 交接验证发现 vendored `blueprint-canvas/client.js` 有 12 处代码级 `/studio/api/...` fetch/EventSource（W20 未动 canvas）
+- 修：`vendor/node_modules/@wbohui123/blueprint-canvas/client.js` 的 `/studio/api` → `/bp-studio/api`（12 处代码 + 注释里 1）
+- 其余 vendor JS 无非注释 /studio（studio src 的 默认挂载 已被 cfg.mount 覆盖）
