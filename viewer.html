@@ -725,7 +725,12 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     function pan(e) {
       if (!down) return;
       var dx = e.clientX - down.x, dy = e.clientY - down.y;
-      if (Math.abs(dx) + Math.abs(dy) > 4) { down.moved = true; viewport.classList.add('panning'); }
+      if (Math.abs(dx) + Math.abs(dy) > 4) {
+        if (!down.moved) { /* W17：真正开始拖（>4px）才 setPointerCapture，避免 pointerdown 就抢走按钮 click */
+          down.moved = true; viewport.classList.add('panning');
+          try { viewport.setPointerCapture(down.pointerId); } catch (err) {} /* B7：指针移出窗口也能收到 up */
+        }
+      }
       cam.x = down.cx + dx; cam.y = down.cy + dy; userCam = true; applyCam();
     }
     function release(e) {
@@ -736,8 +741,10 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     }
     viewport.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
-      down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false };
-      try { viewport.setPointerCapture(e.pointerId); } catch (err) {} /* B7：指针移出窗口也能收到 up */
+      /* W17：按在交互件上不起 pan（click 必须归按钮/链接/输入）；只空白与卡体可拖 */
+      if (e.target && e.target.closest && e.target.closest('button, a, input, textarea, select, label, summary, [role="button"]')) return;
+      down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, pointerId: e.pointerId };
+      /* W17：pointerdown 这里不 setPointerCapture；延迟到 pan() 过 4px 才开始 drag（否则 click target 变 #viewport） */
     });
     viewport.addEventListener('pointermove', pan);
     viewport.addEventListener('pointerup', release);
