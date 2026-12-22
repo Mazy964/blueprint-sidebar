@@ -420,7 +420,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   var 观察者们 = [];
   try {
     观察者们.push(new MutationObserver(镜像令牌));
-    观察者们[0].observe(parent.document.documentElement, { attributes: true });
+    观察者们[0].observe(parent.document.documentElement, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class', 'style'] }); /* W11·F4：与 observer[1] 对齐，任意属性变动不再触发镜像 */
     观察者们.push(new MutationObserver(镜像令牌));
     观察者们[1].observe(parent.document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class', 'style'] });
   } catch (error) { /* 观察不到就跟不了主题，令牌保持首镜像值 */ }
@@ -596,18 +596,30 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       }
       /* F4：只收含 系统文档/信息.db 的真项目（hasDb 与 studio 列表口径一致），普通文件夹不进下拉 */
       var list = (data.projects || []).filter(function (p) { return p && p.hasDb; });
-      var last = keep ? readLastProject() : null;
+      /* W11·F9：重建前记住当前选中（优先于 readLastProject）；命中列表才保留选中，无命中落第一项。
+         createProject 注入的项带 data-bpv-new（服务端 8s TTL 可能还没收录）：不在列表时也留回下拉。 */
+      var 旧选 = projSel.selectedIndex >= 0 ? projSel.options[projSel.selectedIndex] : null;
+      var 当前 = projSel.value || (keep ? readLastProject() : null);
+      var 新选项 = 旧选 && 旧选.getAttribute && 旧选.getAttribute('data-bpv-new') === '1'
+        ? { value: 旧选.value, text: 旧选.textContent } : null;
       projSel.innerHTML = '';
-      if (!list.length) {
+      if (!list.length && !新选项) {
         empty.hidden = false;
         empty.textContent = '还没有 Blueprint 项目（存储根：' + (data.roots || []).join('；') + '）——点右上「新建项目」建一个';
         return;
       }
+      var 命中 = false;
       for (var i = 0; i < list.length; i++) {
         var opt = document.createElement('option');
         opt.value = list[i].path; opt.textContent = list[i].name;
-        if (list[i].path === last) opt.selected = true;
+        if (list[i].path === 当前) { opt.selected = true; 命中 = true; }
         projSel.appendChild(opt);
+      }
+      if (!命中 && 新选项) {
+        var 新项 = document.createElement('option');
+        新项.value = 新选项.value; 新项.textContent = 新选项.text; 新项.selected = true;
+        新项.setAttribute('data-bpv-new', '1'); /* 续标记：多次重建仍保留 */
+        projSel.appendChild(新项);
       }
       if (projSel.value) selectProject(projSel.value);
     } catch (error) { status('项目列表出错：' + (error && error.message || error)); }
@@ -627,7 +639,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
      三者经 startPoll/stopPoll/scheduleSseRetry/stopSseRetry 单点管理，切换项目不新建不泄漏。 ── */
   function startPoll() {
     if (pollTimer) return;
-    pollTimer = setInterval(function () { if (streamProject) loadTree(streamProject); }, POLL_MS);
+    pollTimer = setInterval(function () { if (streamProject && !document.hidden) loadTree(streamProject); }, POLL_MS); /* W11·F12：隐藏标签页不轮询 */
   }
   function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
   function stopSseRetry() { if (sseRetryTimer) { clearTimeout(sseRetryTimer); sseRetryTimer = null; } }
@@ -763,6 +775,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
              会拿回旧空表、空态遮罩又会盖回来（12-21 实测踩过）。 */
           var opt = document.createElement('option');
           opt.value = newPath; opt.textContent = newName;
+          opt.setAttribute('data-bpv-new', '1'); /* W11·F9：服务端 8s TTL 未收录时，下次 loadProjects 也留回这一项 */
           projSel.appendChild(opt); projSel.value = newPath;
           empty.hidden = true;
           selectProject(newPath);
@@ -791,6 +804,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     input.value = prefill != null ? String(prefill) : '测试项目';
     input.maxLength = 60; /* F5：60 字上限前端截住（与服务端 studio 校验同口径），超长名省一趟往返 */
     input.title = '项目名（就是文件夹名，60 字以内）';
+    input.setAttribute('aria-label', '项目名'); /* W11·a11y：输入框有可读名称（原只有 title） */
     input.style.cssText = 'width:130px;border-radius:999px;min-height:30px';
     var ok = document.createElement('button'); ok.type = 'button';
     ok.className = 'bpv-btn bpv-btn-primary'; ok.textContent = '创建'; ok.title = '确认创建';
@@ -1750,7 +1764,17 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       var 文 = document.createElement('div'); 文.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-size:12.5px;margin-top:3px';
       文.textContent = String(件.内容 || '（无内容）').slice(0, 2000);
       行.appendChild(文);
-      if (件.节点) { 行.title = '点一下＝对 ' + 件.节点 + ' 说话'; 行.addEventListener('click', function () { var 号 = String(this.__号 || ''); try { dlg.close(); } catch (e) {} if (号) { 最近节点 = 号; 开说话表单(); } }); 行.__号 = String(件.节点); }
+      if (件.节点) {
+        行.title = '点一下＝对 ' + 件.节点 + ' 说话';
+        行.tabIndex = 0; 行.setAttribute('role', 'button'); /* W11·a11y：收件箱行键盘可达 */
+        行.addEventListener('click', function () { var 号 = String(this.__号 || ''); try { dlg.close(); } catch (e) {} if (号) { 最近节点 = 号; 开说话表单(); } });
+        行.addEventListener('keydown', function (e) {
+          if (e.isComposing || e.keyCode === 229) return;
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault(); this.click();
+        });
+        行.__号 = String(件.节点);
+      }
       card.appendChild(行);
     }
     var foot = document.createElement('div'); foot.className = 'bpv-foot';

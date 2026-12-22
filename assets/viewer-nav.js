@@ -1,13 +1,11 @@
 /* Blueprint 侧栏 viewer 页内导航模块 —— assets/viewer-nav.js（mod/nav 里程碑，BpvNav v1，2026-12-21 writer-c）。
 
    ── 加载方式（容错）──
-   首选：client.js v24 在 iframe load 后同源注入 <script src="/blueprint-view/assets/viewer-nav.js">
-   （iframe 源=dsh-app://app 与父页同源，审计 blueprint-b2lite-audit.md D1:133；iframe 无 sandbox，
-   postMessage/DOM 均可达）。注入失败（404）时脚本自摘除，本模块不在场，旧协议照常工作。
+   当前：viewer.html 已 defer <script src="/blueprint-view/assets/viewer-nav.js">（index.js v23 已挂
+   /blueprint-view/assets/ 路由；iframe 源=dsh-app://app 与父页同源，审计 blueprint-b2lite-audit.md D1:133；
+   无 sandbox，postMessage/DOM 均可达）。client.js v24 的 iframe load 兜底注入先预检文档已有同 src script →
+   不二次注入（F5 双载 0）；注入失败（404）时脚本自摘除，本模块不在场，旧协议照常工作。
    也可由任何宿主直接 <script> 引入或控制台手动执行——模块幂等，重复加载只认第一份。
-   【如实标注（mod/nav 分支现状）】index.js v22 未挂 /blueprint-view/assets/ 路由：本文件已就位
-   但未被伺服，注入会 404（client.js info 级日志可见）；index.js 挂上该路由（一行）即刻生效，
-   client.js / viewer.html 均无需再改。
 
    ── 协议契约（与 client.js v24 宿主侧对端；字面量双侧一致：type='bp-nav'，v=1，targetOrigin=location.origin）──
    页 → 宿主：

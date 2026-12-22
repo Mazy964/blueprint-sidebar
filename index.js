@@ -122,7 +122,8 @@ export function apply(ctx) {
     }
     // 只读源文件 + 内存字符串替换（replace 只替换首次出现，与上面的唯一性校验自洽）：
     // canvas 包本体永不落盘改动（硬约束③），升级覆盖风险为零。
-    body = body.replace(anchor, 'window.__BpView = { 台树, 排台树 }; ' + anchor) /* v32：+ 排台树（宿主排布 → 是台树=true → 状态词可见） */
+    // W11·F2：typeof 兜底——上游改名/改 const 时 window.__BpView 仍能建立，viewer 台树可用() 判 function 回落自动排版
+    body = body.replace(anchor, "window.__BpView = { 台树: typeof 台树 === 'function' ? 台树 : undefined, 排台树: typeof 排台树 === 'function' ? 排台树 : undefined }; " + anchor) /* v32：+ 排台树（宿主排布 → 是台树=true → 状态词可见） */
     bundleCache = body
     return body
   }
@@ -170,16 +171,21 @@ export function apply(ctx) {
         if (rel === '' || rel === '/') {
           const html = await readFile(viewerPath, 'utf8')
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-          res.end(html)
+          res.end(req.method === 'HEAD' ? undefined : html)
           return
         }
         if (rel === '/canvas.js') {
           const body = await canvasBundle()
           res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' })
-          res.end(body)
+          res.end(req.method === 'HEAD' ? undefined : body)
           return
         }
         if (rel === '/api/projects') {
+          if (req.method === 'HEAD') { /* W11·F8：三路由 HEAD 统一只回 header（对齐 assets 特判） */
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+            res.end()
+            return
+          }
           json(res, await projectList(ctx.logger, { fresh: url.searchParams.get('fresh') === '1' }))
           return
         }
