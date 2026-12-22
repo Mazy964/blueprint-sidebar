@@ -35,6 +35,7 @@ blueprint 官方形态是 `blueprint-layout` **整页接管** DSH 外壳。它�
 - **对节点说**：选节点 → 说一句话 → POST 平台入口 → 宿主切到该节点会话 → 完成后**缩略上砖**（节点最新一句话）
 - **节点信息面板**（viewer-ops2）：等你什么 / parent / segments / list，可点跳转
 - **导航联动**（viewer-nav，bp-nav v1）：砖带 → 宿主主视图切会话；宿主切会话 → 对应砖 `.sel` 高亮（重渲染后重打）
+- **Esc 停止的边界**（viewer-escstop）：仅当 Blueprint viewer 可见且焦点在 viewer 里时，Esc 才是「暂停选中节点」的加速器；点卡进对话后侧栏 iframe 销毁，Esc 归 DSH 原生面（详见 [docs/esc-boundary.md](docs/esc-boundary.md)）
 - **UI**：agent-teams 设计语言（`--at-*` 令牌 = DSH 主题 `--dsw-alias-*` 经同源 body 镜像 + color-mix 派生；深浅主题跟随）
 - **实时**：单条共享 SSE（blueprint.tree 帧）+ 5s 轮询兜底 + 写后即读
 
