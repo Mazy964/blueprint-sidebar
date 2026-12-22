@@ -32,6 +32,9 @@ New-Item -ItemType Directory -Force -Path $dest | Out-Null
 foreach ($f in @('index.js', 'viewer.html', 'client.js', 'package.json')) { Copy-Item (Join-Path $src $f) (Join-Path $dest $f) -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $dest 'assets') | Out-Null
 Copy-Item (Join-Path $src 'assets\*') (Join-Path $dest 'assets') -Force
+# W18：vendor 上游快照（canvas/studio/defaults/host + yaml）随插件一起部署
+New-Item -ItemType Directory -Force -Path (Join-Path $dest 'vendor') | Out-Null
+Copy-Item (Join-Path $src 'vendor\*') (Join-Path $dest 'vendor') -Recurse -Force
 Write-Host "[1/3] 已复制插件文件 -> $dest"
 
 if (Test-Path $nm) {
