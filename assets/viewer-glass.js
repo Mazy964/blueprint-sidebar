@@ -3,7 +3,7 @@
    加载：v38 viewer.html:125 的 defer 挂载点（404 静默）；本模块只往 head 追加一个 <style id="bpv-glass-style">。
    纯 CSS：不读 BpvHost、不挂监听、不起定时器、不发请求、不改 DOM 文本/属性；不碰 W 的画布域
         （--at-canvas-bg / --at-canvas-paper / #viewport > .bpc / .bpc / #stage / #wires / --skin-*）。
-   内容：补 4 个缺 token（surface-hero / border-focus / shadow-hover / shadow-hero 浅+深）+ 纠 --at-radius-card 18px；
+   内容：补 4 个缺 token（surface-hero / border-focus / shadow-hover / shadow-hero 浅+深）；--at-radius-card 归单一事实源 viewer.html:183（W14·R 本文件不再定义）；
         .bpv-card/.bpv-switcher → surface-hero+shadow-hero+blur20 saturate1.08；dialog::backdrop；hover→shadow-hover；
         focus 环 outline 保留 + border-focus 3px 外圈/输入 halo；dialog 细滚动条。
    幂等：window.BpvGlass / #bpv-glass-style 都在即 return。 */
@@ -17,8 +17,6 @@
   var CSS = [
     "/* ── A. 4 个缺的 token 对齐 ThemeTokens（浅 :root；带 viewer 风格 fallback）── */",
     ":root {",
-    "  /* 既有 token 值漂移纠 1 处：ThemeTokens:84 = 18px（我们原 15px，只 3 个消费点） */",
-    "  --at-radius-card: 18px;",
     "",
     "  /* ThemeTokens:31-35 */",
     "  --at-surface-hero: linear-gradient(135deg,",

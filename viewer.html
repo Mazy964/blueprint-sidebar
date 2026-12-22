@@ -180,7 +180,8 @@
      照 dsh-agent-teams ThemeTokens 的 color-mix 派生 --at-*；深浅两套随 body[data-ds-dark-theme]
      切换（脚本照父页 body 同步该属性 + MutationObserver 跟随主题）。镜像不到时用深色近似回退值。 */
   :root {
-    --at-radius-card: 15px; --at-radius-md: 12px; --at-radius-sm: 10px; --at-radius-pill: 999px;
+    --at-radius-card: 18px; --at-radius-node: 15px; --at-radius-md: 12px; --at-radius-sm: 10px; --at-radius-btn: 8px; --at-radius-chip: 6px; --at-radius-pill: 999px;
+    /* 同心圆角：内层 = 外层 − 边框宽（node 15−1=14；o-ask/o-stop 1.5 边时 13.5 可 calc）。 */
     --at-ease: cubic-bezier(.22, 1, .36, 1);
     --at-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --at-canvas-bg: radial-gradient(ellipse 82% 52% at 86% 4%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 16%, transparent) 0%, transparent 52%), radial-gradient(ellipse 74% 48% at 10% 88%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 11%, transparent) 0%, transparent 56%), linear-gradient(155deg, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 10%, var(--dsw-alias-bg-base, #141518)) 0%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 5%, var(--dsw-alias-bg-base, #141518)) 48%, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4c6ef5) 11%, var(--dsw-alias-bg-base, #141518)) 100%);

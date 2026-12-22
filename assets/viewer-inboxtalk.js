@@ -36,9 +36,9 @@
   var 样式 = [
     '.bpv-inboxtalk { flex: none; display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--hairline, #E6E6E6); }',
     '.bpv-inboxtalk textarea { flex: 1; min-width: 0; resize: none; box-sizing: border-box;',
-    '  border: 1px solid var(--line-strong, #CFCFCF); border-radius: 8px; padding: 5px 8px;',
+    '  border: 1px solid var(--line-strong, #CFCFCF); border-radius: var(--at-radius-sm, 10px); padding: 5px 8px;',
     '  font: 12px/1.4 var(--font-text, system-ui, sans-serif); color: var(--ink, #171717); background: var(--surface, #FFF); }',
-    '.bpv-inboxtalk button { flex: none; border: 1px solid var(--line-strong, #CFCFCF); border-radius: 8px; padding: 5px 10px;',
+    '.bpv-inboxtalk button { flex: none; border: 1px solid var(--line-strong, #CFCFCF); border-radius: var(--at-radius-sm, 10px); padding: 5px 10px;',
     '  background: var(--chip, #ECEEEF); color: var(--ink, #171717); font: inherit; cursor: pointer; }',
     '.bpv-inboxtalk button:disabled { opacity: .5; cursor: default; }',
     '.bpv-inboxtalk textarea:focus-visible, .bpv-inboxtalk button:focus-visible { outline: 2px solid var(--ink, #171717); outline-offset: -2px; }'
