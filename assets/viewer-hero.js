@@ -5,7 +5,7 @@
       body > #viewport { top: calc(--bpv-hf-top + --bpv-hero-h + 16px) } 给 hero 让出真布局空间
       （高特异度压过 headerfit 的 #viewport top，不改 headerfit 文件；16px = 上下各 8px 留白）。
    数据 = 纯 BpvHost.getTree() 现算；只数真实节点（!灰 && !队员），按 6 态分桶。
-   触发 = 初始化 + BpvHero.refresh() + document click 捕获 + bpv-frame + window load → 排刷新 queueMicrotask；
+   触发 = 初始化 + BpvHero.refresh() + 定向 click（.bpc/#bpv-hero 内，GLM#8）+ bpv-frame + window load → 排刷新 queueMicrotask；
    无网络/轮询/定时器；只 1 个量 hero 高的 ResizeObserver。
    折叠 = 会话级（不写本机存储）；全 createElement/textContent；theme token 全走 --at-* / --dsw-alias-*。 */
 (function () {
@@ -253,7 +253,15 @@
     }
     try { window.addEventListener('bpv-frame', 排刷新); } catch (e) { }
     try { window.addEventListener('load', 排刷新); } catch (e) { }
-    try { document.addEventListener('click', 排刷新, true); } catch (e) { }
+    try {
+      /* GLM#8 / W11·P2：document click 只是续命近似刷新——收窄：只在画布(.bpc)或 hero 自身里才排刷新，
+         页头/对话框/其它区域点击直接早退（不再每次全页排刷新）。 */
+      document.addEventListener('click', function (e) {
+        var t = e && e.target;
+        if (!t || typeof t.closest !== 'function' || !t.closest('.bpc, #bpv-hero')) return;
+        排刷新();
+      }, true);
+    } catch (e) { }
     try { window.addEventListener('pagehide', function () { if (占位观) { try { 占位观.disconnect(); } catch (e) { } } }, { once: true }); } catch (e) { }
   }
 

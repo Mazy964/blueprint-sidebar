@@ -27,11 +27,9 @@
      （同数据更富的呈现），list 空而段在时退回段文本；两者皆无 → 整节不画。
      四字段空值一律优雅隐藏（t15 验收口径）。端点不缺字段：全在既有 GET 返回值里，
      零新端点/新链路（m2-api §0 P0 定级依据）。
-   ═══ 互操作契约（与 viewer.html 主脚本；挂载点在 mod/ui 分支预留，口径以 t6 审查定稿）═══
-   A. window.BpvOps2.register({ api 表 })——viewer 主脚本把内部接口交进来（任务书主口径）；
-   B. window.BpvOps2.hooks.install(mirror 接口)——同一接线的别名入口（任务书第二口径）。
-      两口径等价实现：入参存为 api 表并返回 ops 回调表；t6 裁决后留其一即可，另一个作为兼容别名
-      保留或按裁决删除（改动仅限本文件，不影响 viewer.html）。
+   ═══ 互操作契约（与 viewer.html 主脚本；t6 定稿后只保留 register；W11·F10 已删除旧双口径兼容别名）═══
+   window.BpvOps2.register({ api 表 })——viewer 主脚本把内部接口交进来（唯一口径）；
+      入参存为 api 表并返回 ops 回调表（改动仅限本文件，不影响 viewer.html）。
    api 表字段（全部可选；缺哪个走哪个的兜底）：
      getProject()|project()|streamProject()|streamProject(字符串) → 当前项目绝对路径
         （建议传函数：切项目后不用重注册；字符串会过期，届时回退 localStorage『bp-view-project』）
@@ -75,7 +73,7 @@
 
   try {
     /* ── 内部状态（模块私有；对外只暴露 window.BpvOps2 一个命名空间）── */
-    var api = null;            /* register()/hooks.install() 存进来的 viewer api 表 */
+    var api = null;            /* register() 存进来的 viewer api 表 */
     var pending = {};          /* 项目|node_id → true：本模块自己操作的轻量防抖（双击不重发） */
     var 最近台树 = null;        /* 兜底自拉（无 api 树源）时缓存最近一份；有 api 树源时以 api 优先 */
     var infoPanel = null;      /* 当前开着的信息面板（一次一张：开新的先收旧的） */
@@ -628,10 +626,7 @@
     window.BpvOps2 = {
       版本: 'ops2-v2',
       register: register,
-      /* 互操作口径 B（任务书第二口径）：ops2 通过 window.BpvOps2.hooks 暴露 install(mirror 接口)。
-         与 register 等价（同一存表+返回 ops）；t6 审查定稿前两口径并存，定稿后按裁决收敛，
-         改动仅限本文件。 */
-      hooks: { install: function (mirror) { return register(mirror); } },
+      /* W11·F10：旧双口径兼容别名已删（viewer.html:463 一直只用 register）；只保留 register 一个口径。 */
       ops: ops,
       /* 任意节点开信息面板（编号或 node_id；info 位以外的入口，如控制台/未来接线）。 */
       openInfo: function (编号) { void 开信息(编号); }

@@ -889,31 +889,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     effortSel.title = '有档位的模型必须选一档，否则节点会话会报「请选择此节点的思考强度」';
     var 空档 = document.createElement('option'); 空档.value = ''; 空档.textContent = '（先选模型）'; effortSel.appendChild(空档); effortSel.disabled = true;
     档label.appendChild(effortSel);
-    function 找模型(键) {
-      if (!模型目录缓存 || !键) return null;
-      var 分 = String(键).split('\n'), 组们 = 模型目录缓存.groups || [];
-      for (var gi = 0; gi < 组们.length; gi++) if (组们[gi].id === 分[0]) {
-        var 型们 = 组们[gi].models || [];
-        for (var mi = 0; mi < 型们.length; mi++) if (型们[mi].id === 分[1]) return 型们[mi];
-      }
-      return null;
-    }
-    function 填档位(优先) {
-      while (effortSel.firstChild) effortSel.removeChild(effortSel.firstChild);
-      var m = 找模型(modelSel.value);
-      if (!m) { var oo = document.createElement('option'); oo.value = ''; oo.textContent = '（先选模型）'; effortSel.appendChild(oo); effortSel.disabled = true; return; }
-      var 档们 = (m.reasoning && m.reasoning.efforts) || [];
-      if (!档们.length) { var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '该模型无思考档位'; effortSel.appendChild(o0); effortSel.disabled = true; return; }
-      effortSel.disabled = false;
-      var ph = document.createElement('option'); ph.value = ''; ph.textContent = '请选择思考强度'; effortSel.appendChild(ph);
-      for (var i = 0; i < 档们.length; i++) { var o = document.createElement('option'); o.value = 档们[i].id; o.textContent = 档们[i].name || 档们[i].id; if (档们[i].description) o.title = 档们[i].description; effortSel.appendChild(o); }
-      var 默 = '';
-      if (优先) for (var a = 0; a < 档们.length; a++) if (档们[a].id === 优先) 默 = 优先;
-      if (!默) for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; } /* v31 LOW-1：官方 起始档 high 优先（加节点.js:158-159） */
-      if (!默 && m.reasoning && m.reasoning.defaultEffort) 默 = m.reasoning.defaultEffort;
-      effortSel.value = 默;
-    }
-    modelSel.addEventListener('change', function () { 填档位(''); });
+    modelSel.addEventListener('change', function () { 填档位('', effortSel, modelSel.value); });
     void (async function () {
       var 目 = await 读模型目录();
       if (!目) return;
@@ -931,7 +907,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
         modelSel.appendChild(og);
       }
       if (prefillModel && prefillModel.provider && prefillModel.model) modelSel.value = prefillModel.provider + '\n' + prefillModel.model;
-      填档位(prefillModel ? (prefillModel.reasoningEffort || '') : '');
+      填档位(prefillModel ? (prefillModel.reasoningEffort || '') : '', effortSel, modelSel.value);
     })();
     /* v29（M3-A）：类型 / 大师（专家＝自定义节点） */
     var 类型label = document.createElement('label'); 类型label.className = 'bpv-label';
@@ -1112,6 +1088,33 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       if (data && data.ok && data.value) { 模型目录缓存 = data.value; return 模型目录缓存; }
       return null;
     } catch (error) { return null; }
+  }
+
+  /* W11·F11：模型目录 → 模型/档位 两表单共用（原先 showNodeBox 与 开档位表单 逐字两份；v31 LOW-1/LOW-3 被迫双改）。 */
+  /* 填档位 第三参 = 该表单 modelSel.value；优先档 → high → defaultEffort；无命中留空占位（必须显式选）。 */
+  function 找模型(键) {
+    if (!模型目录缓存 || !键) return null;
+    var 分 = String(键).split('\n'), 组们 = 模型目录缓存.groups || [];
+    for (var gi = 0; gi < 组们.length; gi++) if (组们[gi].id === 分[0]) {
+      var 型们 = 组们[gi].models || [];
+      for (var mi = 0; mi < 型们.length; mi++) if (型们[mi].id === 分[1]) return 型们[mi];
+    }
+    return null;
+  }
+  function 填档位(优先, effortSel, 模型键) {
+    while (effortSel.firstChild) effortSel.removeChild(effortSel.firstChild);
+    var m = 找模型(模型键);
+    if (!m) { var oo = document.createElement('option'); oo.value = ''; oo.textContent = '（先选模型）'; effortSel.appendChild(oo); effortSel.disabled = true; return; }
+    var 档们 = (m.reasoning && m.reasoning.efforts) || [];
+    if (!档们.length) { var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '该模型无思考档位'; effortSel.appendChild(o0); effortSel.disabled = true; return; }
+    effortSel.disabled = false;
+    var ph = document.createElement('option'); ph.value = ''; ph.textContent = '请选择思考强度'; effortSel.appendChild(ph);
+    for (var i = 0; i < 档们.length; i++) { var o = document.createElement('option'); o.value = 档们[i].id; o.textContent = 档们[i].name || 档们[i].id; if (档们[i].description) o.title = 档们[i].description; effortSel.appendChild(o); }
+    var 默 = '';
+    if (优先) for (var a = 0; a < 档们.length; a++) if (档们[a].id === 优先) 默 = 优先;
+    if (!默) for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; } /* v31 LOW-1：官方 起始档 high 优先（加节点.js:158-159） */
+    if (!默 && m.reasoning && m.reasoning.defaultEffort) 默 = m.reasoning.defaultEffort;
+    effortSel.value = 默;
   }
 
   /* ── 启停（ops-api §2.1）：POST {动作: 开始|暂停, 编号}。渲染层 action 枚举 start/stop→
@@ -1643,30 +1646,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     effortSel.title = '有档位的模型必须选一档';
     档label.appendChild(effortSel);
     card.appendChild(档label);
-    var 找模型 = function (键) {
-      if (!模型目录缓存 || !键) return null;
-      var 分 = String(键).split('\n'), 组们 = 模型目录缓存.groups || [];
-      for (var gi = 0; gi < 组们.length; gi++) if (组们[gi].id === 分[0]) {
-        var 型们 = 组们[gi].models || [];
-        for (var mi = 0; mi < 型们.length; mi++) if (型们[mi].id === 分[1]) return 型们[mi];
-      }
-      return null;
-    };
-    var 填档位 = function () {
-      while (effortSel.firstChild) effortSel.removeChild(effortSel.firstChild);
-      var m = 找模型(modelSel.value);
-      if (!m) { var oo = document.createElement('option'); oo.value = ''; oo.textContent = '（先选模型）'; effortSel.appendChild(oo); effortSel.disabled = true; return; }
-      var 档们 = (m.reasoning && m.reasoning.efforts) || [];
-      if (!档们.length) { var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '该模型无思考档位'; effortSel.appendChild(o0); effortSel.disabled = true; return; }
-      effortSel.disabled = false;
-      var ph = document.createElement('option'); ph.value = ''; ph.textContent = '请选择思考强度'; effortSel.appendChild(ph);
-      for (var i = 0; i < 档们.length; i++) { var o = document.createElement('option'); o.value = 档们[i].id; o.textContent = 档们[i].name || 档们[i].id; effortSel.appendChild(o); }
-      var 默 = '';
-      for (var b = 0; b < 档们.length; b++) if (档们[b].id === 'high') { 默 = 'high'; break; } /* v31 LOW-1/LOW-3：与 v27 同口径（high 优先） */
-      if (!默 && m.reasoning && m.reasoning.defaultEffort) 默 = m.reasoning.defaultEffort;
-      effortSel.value = 默; /* 无 high 无默认 → 留空占位，必须显式选（不再静默取首档） */
-    };
-    modelSel.addEventListener('change', 填档位);
+    modelSel.addEventListener('change', function () { 填档位('', effortSel, modelSel.value); });
     void (async function () {
       var 目 = await 读模型目录();
       if (!目) return;

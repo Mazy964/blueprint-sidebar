@@ -167,15 +167,19 @@ window.__ModuleLoader__.load({
         try {
           const snap = typeof list.getSnapshot === "function" ? list.getSnapshot() : null;
           const byId = (snap && snap.byId) || {};
-          let current = null, cwd = null;
-          for (const key in byId) {
+          let current = null, cwd = null, mainHits = 0;
+          /* GLM#6 / W11·P2：用稳定键序（Object.keys.sort），多 mainView 保留时不再依赖 for…in 的对象键序。 */
+          for (const key of Object.keys(byId).sort()) {
             const row = byId[key];
             if (row && row.retainedBy && (row.retainedBy.mainView || 0) > 0) {
-              current = row.id != null ? String(row.id) : key;
-              cwd = row.cwd != null ? String(row.cwd) : null;
-              break;
+              mainHits++;
+              if (current === null) {
+                current = row.id != null ? String(row.id) : key;
+                cwd = row.cwd != null ? String(row.cwd) : null;
+              }
             }
           }
+          if (mainHits > 1) diag("nav-sessions-multi-mainview", "mainView 保留命中 " + mainHits + " 条，取字典序首条 " + current, "");
           if (current === last) return;
           last = current;
           hostSession = { session: current, 项目: cwd };
