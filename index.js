@@ -9,7 +9,7 @@
 //   A2 项目扫描改 fs/promises 全异步 + 短 TTL 缓存：不再阻塞本 server 上承载的 SSE 长连接
 //   A3 项目存储读取失败回 { ok:false, message }（对齐 studio 语义）并写宿主日志
 //   A4 404/500 响应补 Cache-Control:no-store；500 同时落宿主日志
-//   A6 删除 junction 场景下会指向错误目录的 URL 回退，解析失败显式报错（createRequire 主路径不变）
+//   A6 删除 junction 场景下会指向错误目录的 URL 回退，解析失败显式报错（W18 后 canvas 改 vendor 相对路径）
 //   A7 路由匹配不再 decodeURIComponent（已知路由全 ASCII，杜绝 %2F 解码成段混淆）
 // v20/v21（12-21 队长热修）：/api/projects 增 ?fresh=1（绕读缓存、成功仍写回刷新时间戳、错误不缓存）；
 //   hasDb 探测改 join(path,'系统文档','信息.db')（与 studio 文档夹名/名册文件名口径一致）。
@@ -24,33 +24,22 @@
 // 架构红线（保持不动）：prefix 挂载方式、手术锚点唯一性校验、canvas 包本体只读
 //   （手术只发生在内存副本、永不落盘）、bundleCache 生命周期=插件生命周期
 //   （canvas 包升级后重启 DSH 生效——设计取舍而非 bug，见审计 A5 注记）。
+// W18（12-22）：独立化——canvas 改读 vendor 相对路径；apply 里先自挂 vendored studio（/studio），
+//   不再 require.resolve 已安装的上游包；inject 合并 studio 的 4 项。
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { apply as studioApply, inject as studioInject } from './vendor/node_modules/@wbohui123/blueprint-studio/src/index.js'
 
 export const name = 'blueprint-sidebar-entry'
-export const inject = ['webServer']
+export const inject = ['webServer', ...studioInject.filter(x => x !== 'webServer')]
 
-const require = createRequire(import.meta.url)
+// W18·独立化：canvas 读随仓 vendor 快照（不再 require.resolve 已安装的 @wbohui123 包）。
+const canvasClientPath = fileURLToPath(new URL('./vendor/node_modules/@wbohui123/blueprint-canvas/client.js', import.meta.url))
 
-// A1：解析成功才缓存；失败不写缓存，下个请求自动重试（canvas 包装好后无需重载插件）。
-let canvasClientCache = null
 // 手术后的内存副本：插件生命周期内常驻（见文件头『架构红线』注记）。
 let bundleCache = null
-
-function resolveCanvasClient() {
-  if (canvasClientCache) return canvasClientCache
-  try {
-    canvasClientCache = require.resolve('@wbohui123/blueprint-canvas/client')
-    return canvasClientCache
-  } catch {
-    // A6：不再做 ../../node_modules URL 回退——junction 加载路径下它会落到错误目录；
-    // 主路径（createRequire 从真实路径或 junction 路径向上都能命中 desktop/node_modules）已实测可用。
-    throw new Error('找不到 @wbohui123/blueprint-canvas/client.js（插件未安装或安装未完成；装好后自动恢复，无需重载插件）')
-  }
-}
 
 function log(logger, message) {
   try { if (logger && typeof logger.warn === 'function') logger.warn('blueprint-view: ' + message) } catch { }
@@ -108,13 +97,15 @@ async function projectList(logger, { fresh = false } = {}) {
 }
 
 export function apply(ctx) {
+  /* W18：studio 后端由 vendored 快照自挂（默认 /studio；profile 需禁用上游 blueprint-studio 防双挂）。 */
+  let studioDispose = null
+  try { studioDispose = studioApply(ctx, {}) } catch (e) { log(ctx.logger, 'studio 挂载失败：' + (e && e.message)) }
   const mount = '/blueprint-view'
 
-  // A1：在请求路径里解析 canvas 包（失败可自愈；成功结果常驻 bundleCache）。
+  // W18：canvas 已 vendored（读固定路径；成功结果仍常驻 bundleCache）。
   async function canvasBundle() {
     if (bundleCache !== null) return bundleCache
-    const client = resolveCanvasClient()
-    let body = await readFile(client, 'utf8')
+    let body = await readFile(canvasClientPath, 'utf8')
     const anchor = 'function 连线分组(nodes, 线们) {'
     const first = body.indexOf(anchor)
     if (first < 0 || body.indexOf(anchor, first + 1) >= 0) {
@@ -217,5 +208,8 @@ export function apply(ctx) {
     }
   })
 
-  return dispose
+  return () => {
+    try { dispose() } catch { }
+    try { studioDispose && studioDispose() } catch { }
+  }
 }

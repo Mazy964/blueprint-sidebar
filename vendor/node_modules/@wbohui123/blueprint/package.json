@@ -1,0 +1,80 @@
+{
+  "name": "@wbohui123/blueprint",
+  "version": "2.0.10",
+  "type": "module",
+  "description": "一张蓝图，掌控全局",
+  "files": [
+    "agent.cordis.yml",
+    "cordis.patch.yml",
+    "plugins",
+    "preset.yml",
+    "presets",
+    "模板",
+    "大师",
+    "技能",
+    "register-preset.mjs"
+  ],
+  "exports": {
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./agent.cordis.yml": "./agent.cordis.yml",
+    "./preset.yml": "./preset.yml",
+    "./register-preset": "./register-preset.mjs",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-agent-preset-registry": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-llm": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-ask-user": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-subagent": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-web": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-fs": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-fs-search": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-bash": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-pwsh": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-tool-jobs": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-compaction-basic": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-command-compact": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-compaction-tool-result-pruner": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-time-context": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-agent-instructions": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-subagent-claude-code": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-terminal": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-terminal-bash": ">=0.2.1-alpha.2 <0.3.0",
+    "@deepseek-ai/dsh-subagent-codex": ">=0.2.1-alpha.2 <0.3.0"
+  },
+  "dependencies": {
+    "@wbohui123/blueprint-brand": "2.0.10",
+    "@wbohui123/blueprint-canvas": "2.0.10",
+    "@wbohui123/blueprint-defaults": "2.0.10",
+    "@wbohui123/blueprint-files": "2.0.10",
+    "@wbohui123/blueprint-host": "2.0.10",
+    "@wbohui123/blueprint-layout": "2.0.10",
+    "@wbohui123/blueprint-media": "2.0.10",
+    "@wbohui123/blueprint-platform": "2.0.10",
+    "@wbohui123/blueprint-studio": "2.0.10",
+    "yaml": "^2"
+  },
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wbohui123-sys/blueprint.git",
+    "directory": "blueprint"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-subagent-codex": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-subagent-claude-code": {
+      "optional": true
+    }
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness"
+  ]
+}
