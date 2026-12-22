@@ -1,5 +1,7 @@
 # 上游 Blueprint 2.0 核心功能拆解 × 本插件对齐状态（2026-12-21）
 
+> ⚠️ **已 superseded** → 见 [docs/blueprint-parity-infoflow.md](blueprint-parity-infoflow.md)（2026-12-22，按信息流重写；本表按 widget 打勾已过时）。以下为历史存档，不再更新。
+
 来源：https://github.com/wbohui123-sys/blueprint（main，`blueprint/` 612 文件）
 读过的依据：README.zh-CN.md、packages/layout/README.md、packages/canvas/README.md、packages/studio/README.md（含 interface 表）。
 

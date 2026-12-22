@@ -70,7 +70,7 @@ function 当前停止目标({ enabled, node, sessionId, projectSessionId, status
 | `.nbrick.sel` / `.band.selband` | `select(id)` 里 `mates(id)` 加 / 清（client.js:1243-1250）；viewer-nav `highlight(session)` 也加（viewer-nav.js:64-80） | **可读，主信号** |
 | `.band[aria-pressed="true"]` | `select(id)` 给 `.band[data-node]` 写（client.js:1246） | **可读，补充信号**（仅渲染器选中的那个 id） |
 | `最近节点`（var） | viewer.html:434，`选节点` 里 :1418 赋值 | **不可用**：只是表单预填的号；未通过 BpvHost 暴露；灰卡早退等情形会不同步 |
-| `BpvNav.state().session` | viewer-nav.js:99-103（宿主 `session-selected` 推来的主视图会话） | **只作歧义仲裁**（见下） |
+| `BpvNav.state().session` | viewer-nav.js:99-103（宿主 `session-selected` 推来的主视图会话） | **歧义仲裁 + 候选0回退**（W13·E D2，见下） |
 
 **选中是怎么发生的**：点带 → MirrorRender `activate` → `select(id)`（清全部 `.sel/.selband`、给该 id 的带 `aria-pressed=true`、给带们最近的砖加 `.sel`）→ `opts.onSelect(id)` → viewer `选节点`（:1411；记 `最近节点`、开对话、postMessage `open-session`）→ 宿主切主视图会话 → `session-selected` → `BpvNav.highlight(session)` 给 `.band[data-node=session]` 所在砖加 `.sel/.selband`。每次 `renderTree` 完还会 `重打高亮()`（viewer.html:1448）。
 **两源叠加的坑**：渲染器重画后 `if(selected) select(selected)`（client.js:1213）先按自己的 selected 上 `.sel`；接着 `重打高亮` 再按宿主会话加 `.sel`——**两块砖都可能带 `.sel`**（宿主会话与上次点选不同时）。所以不能简单「取唯一 `.sel`」，须仲裁：
@@ -79,7 +79,7 @@ function 当前停止目标({ enabled, node, sessionId, projectSessionId, status
 1. 取候选 node：`#stage .nbrick.sel[data-brick]` 的 `data-brick` ∪ `#stage .band[aria-pressed="true"]` 的 `closest('.nbrick[data-brick]')` → 以 `data-brick === node_id` 对到 `tree.nodes`（**不要用 band `data-node`**：它可能是 `会话 / '外部:'+号 / '节点:'+node_id`（canvas:404），映射更绕）；按 `node_id` 去重；找不到票的丢弃。
 2. 恰 1 个候选 → 就是它。
 3. >1 → 用 `window.BpvNav.state().session` 过滤 `String(node.会话) === String(session)`；恰剩 1 → 它；否则 **歧义 → null（不拦）**。
-4. 0 → null。
+4. 0 → 用 `BpvNav.state().session` 在整棵 `tree.nodes` 找唯一 `String(node.会话)===session` 的节点（恰 1 → 它；0/多 → null）。**W13·E D2（2026-12-22）**。
 
 （宿主在时（我们是台树，传了 `排布`）canvas `:1029` 会 `continue`，**不创建 `ngbrick` 镜像** → 只需 `.nbrick`。`.sel` 是官方选中词汇不是我们发明；若渲染器以后换类名，改一个常量即可。）
 
@@ -137,8 +137,9 @@ function 当前停止目标({ enabled, node, sessionId, projectSessionId, status
 
 ### 3.2 选中解析（`select-target`）
 
-按 `2.1` 的四步：候选 = `.nbrick.sel[data-brick]` ∪ `band[aria-pressed="true"].closest('.nbrick[data-brick]')` → 对 `tree.nodes` 的 `node_id` 去重 → 1 即它；多则用 `BpvNav.state().session` ↔ `node.会话` 仲裁只剩 1 才要；否则 `null`。
+按 `2.1` 的四步：候选 = `.nbrick.sel[data-brick]` ∪ `band[aria-pressed="true"].closest('.nbrick[data-brick]')` → 对 `tree.nodes` 的 `node_id` 去重 → 1 即它；多则用 `BpvNav.state().session` ↔ `node.会话` 仲裁只剩 1 才要；0 则走进 **W13·E D2 回退**（K3 `k3-escux-discussion.md` §3 D2）：用 `BpvNav.state().session` 在整棵 `tree.nodes` 找唯一 `String(node.会话)===session` 的节点，恰 1 → 它，0/多 → `null`。**多候选不回落**（仍走原仲裁）；回退结果仍须过 `可停()` 闸。否则 `null`。
 **先算选中、再筛状态**——不能先筛 `在做`（两块 sel 里一块 idle、一块 running 时，必须先仲裁，不能直接开跑 running 那个）。
+D2 收益：`renderTree` → `重打高亮()` 的 DOM 竞态窗里 `.sel` 还没重画时 Esc 仍可停。风险/取舍：无 `.sel` 时按 nav session 隐式命中，停止面略变宽——以「`可停()`（在做 + 普通/专家）」+「多候选/多节点歧义 → null 不拦」两闸兜底。边界见 `docs/esc-boundary.md`。
 
 ### 3.3 keydown 守卫管线（一条函数，顺序照上游 + 3 处本地补）
 
@@ -307,7 +308,7 @@ ev.defaultPrevented;   // true = 被本模块消费
 
 ## 6. 边界与风险（写明取舍）
 
-1. **`.sel` 有两源**：宿主 session 高亮与渲染器内部 selected 可能是两节点 → 用 `2.1` 的候选集＋`BpvNav.state().session` 仲裁；还被误报就回到 `.sel` 单一来源（改常量/降级），不要「随便挑一个」。
+1. **`.sel` 有两源**：宿主 session 高亮与渲染器内部 selected 可能是两节点 → 用 `2.1` 的候选集＋`BpvNav.state().session` 仲裁；还被误报就回到 `.sel` 单一来源（改常量/降级），不要「随便挑一个」。W13·E D2 后候选 0 时也用 `BpvNav.state().session` 寻唯一同会话节点（多/0 → null；仍过 `可停()`）；点卡进对话/iframe 销毁时本模块不适用，边界见 `docs/esc-boundary.md`。
 2. **BpvNav 缺席**（旧版/404）：只剩 `.sel`（渲染器）；单候选照用；多候选无仲裁 → 不拦（安全）。
 3. **新浮层未纳入选择器**：任何后续模块若用 `role=dialog/menu/listbox` 自动纳入；自定义没有 role 的浮层 = 需把类名加进 `浮层选择器`（设计常量）。现有 `.bpv-ops2-info` 是特意加的（它没有 role）。
 4. **拖拽 pre-threshold**：pointerdown 后移动 <3px 时 `手.起===false`，drag 的 Esc handler 直接 return（不消费）→ 会走我们的停止。上游同样不管这个微态；这是可接受的极小窗口（不影响其 Esc 归属的实际时刻：`起=true` ⇔ `.bpv-drag-lift`）。

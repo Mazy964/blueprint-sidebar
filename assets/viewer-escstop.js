@@ -4,7 +4,8 @@
    选中：读官方选中词汇的 DOM —— .nbrick.sel[data-brick]（canvas select(id) 加的；data-brick=node_id）
         ∪ .band[aria-pressed="true"] 的最近 .nbrick（渲染器内部选中的补充信号）→ 对 tree.nodes 的 node_id。
         多候选（宿主 session 高亮 + 上次点选的 .sel 可同时存在）→ 用 BpvNav.state().session ↔ node.会话 仲裁；
-        仍歧义 → 不拦。不用 viewer 的 最近节点（viewer.html:434 仅表单预填，未暴露）。
+        仍歧义 → 不拦。W13·E D2：候选 0 时回退 BpvNav.state().session → tree.nodes 中唯一 会话===session 的节点
+        （k3-escux-discussion §3 D2；命中后仍由 可停() 闸，歧义不拦）。不用 viewer 的 最近节点（viewer.html:434 仅表单预填，未暴露）。
    运行：getTree().nodes[].状态 === '在做'（viewer :461/:1105 同判）；先定选中、再筛状态；
         类型只认 普通/专家（外部 run 的 running/kill 专路 v1 不做，见设计 §3.7）。
    停止：BpvHost.平台操作({ 动作:'暂停', 编号:node.号 }) → 成功 loadTree(项目) → status('已暂停：N号','success')；
@@ -73,27 +74,38 @@
     return 出;
   }
 
+  function 视图会话() {
+    try {
+      if (window.BpvNav && typeof window.BpvNav.state === 'function') {
+        var st = window.BpvNav.state();
+        if (st && st.session != null && st.session !== '') return String(st.session);
+      }
+    } catch (e) { }
+    return null;
+  }
+
+  function 同会话唯一(list, s) {
+    var 命 = null, 数 = 0;
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (n && String(n.会话 == null ? '' : n.会话) === s) { 命 = n; 数++; }
+    }
+    return 数 === 1 ? 命 : null; /* 0 或歧义 → null（不拦） */
+  }
+
   function 选中节点(tree) {
     var 候选 = 选中候选(tree);
     if (候选.length === 1) return 候选[0];
+    var s = 视图会话();
     if (候选.length > 1) {
       /* 两块以上（宿主 session 高亮 与 渲染器 select(selected) 可能各指一个）：用宿主主视图会话仲裁 */
-      var s = null;
-      try {
-        if (window.BpvNav && typeof window.BpvNav.state === 'function') {
-          var st = window.BpvNav.state();
-          if (st && st.session != null && st.session !== '') s = String(st.session);
-        }
-      } catch (e) { }
-      if (s != null) {
-        var 命 = null, 数 = 0;
-        for (var i = 0; i < 候选.length; i++) {
-          if (String(候选[i].会话 == null ? '' : 候选[i].会话) === s) { 命 = 候选[i]; 数++; }
-        }
-        if (数 === 1) return 命;
-      }
+      if (s != null) return 同会话唯一(候选, s);
       return null; /* 歧义 → 不拦（安全） */
     }
+    /* W13·E D2（k3-escux-discussion §3 D2）：候选为 0 时回退 BpvNav.state().session，
+       在 tree.nodes 找唯一 String(node.会话)===session 的节点；多节点歧义 return null，
+       命中后仍由 onKey/只读目标 的 可停() 闸（状态==='在做' && 类型 普通/专家）把关。 */
+    if (s != null) return 同会话唯一((tree && tree.nodes) || [], s);
     return null;
   }
 
