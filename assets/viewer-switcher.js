@@ -9,10 +9,10 @@
    全 textContent）：搜索框 + 行列表（状态点[在跑绿/闲无点] + 名字 + 路径 + 最后动日期，当前项目
    高亮 data-current）+ 行右「…」菜单（重命名/删除）+ 底部「＋ 从零开始 / ＋ 继承项目」。
    切项目 = #proj 设 value + dispatchEvent(change) 复用 viewer 既有 selectProject 链
-   （viewer.html:717/:593，与 home 模块同手法）。数据源 = GET /studio/api/history?要=目录（含在跑/改于），
+   （viewer.html:717/:593，与 home 模块同手法）。数据源 = GET /bp-studio/api/history?要=目录（含在跑/改于），
    失败降级 /blueprint-view/api/projects?fresh=1（只列名字无状态，message 落状态栏）。改名
-   POST /studio/api/project-name {项目,name}；删除 POST /studio/api/rpc {method:project.trash,
-   payload:{projectPath,requestId:uuid}}（value.trashed 才算成）；继承 POST /studio/api/project/open-folder
+   POST /bp-studio/api/project-name {项目,name}；删除 POST /bp-studio/api/rpc {method:project.trash,
+   payload:{projectPath,requestId:uuid}}（value.trashed 才算成）；继承 POST /bp-studio/api/project/open-folder
    {路径}；从零开始转发 #create click。
 
    ═══ 边界（设计 §3/§5）═══
@@ -77,7 +77,7 @@
     /* ── 数据源：history?要=目录（含状态），失败降级 /api/projects（只列名字）── */
     async function 拉历史() {
       try {
-        var resp = await fetch('/studio/api/history?' + new URLSearchParams({ 要: '目录' }),
+        var resp = await fetch('/bp-studio/api/history?' + new URLSearchParams({ 要: '目录' }),
           { credentials: 'same-origin', cache: 'no-store' });
         if (!resp.ok) return null;
         var data = null; try { data = await resp.json(); } catch (e) { return null; }
@@ -265,7 +265,7 @@
         if (newName === 项.name) { done = true; 复原(项.name); return; }
         saving = true;
         提示('正在改名…', 'running');
-        postJson('/studio/api/project-name', { 项目: 项.path, name: newName }).then(function (r) {
+        postJson('/bp-studio/api/project-name', { 项目: 项.path, name: newName }).then(function (r) {
           saving = false;
           if (r.ok) {
             done = true;
@@ -319,7 +319,7 @@
     }
     async function 执行删除(项) {
       提示('正在删除…', 'running');
-      var r = await postJson('/studio/api/rpc', {
+      var r = await postJson('/bp-studio/api/rpc', {
         method: 'project.trash', payload: { projectPath: 项.path, requestId: uuid() }
       });
       if (!r.ok) { 提示('删除失败：' + r.message, 'error'); return; }
@@ -373,7 +373,7 @@
     }
     async function 执行继承(path) {
       提示('正在打开文件夹…', 'running');
-      var r = await postJson('/studio/api/project/open-folder', { 路径: path });
+      var r = await postJson('/bp-studio/api/project/open-folder', { 路径: path });
       if (!r.ok) { 提示('继承失败：' + r.message, 'error'); return; }
       var 取 = 取路径名(r.data);
       if (取.path) {

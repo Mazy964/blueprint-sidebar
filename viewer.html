@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Blueprint 只读画布 viewer（B2-lite 加固版 v26）。
      桩加载 canvas 包（拿到 window.MirrorRender + 台树 + 自动注入的 canvas.css），
-     数据走 /studio/api（同源带鉴权），SSE 实时更新（失败退轮询、定期回探恢复）。
+     数据走 /bp-studio/api（同源带鉴权），SSE 实时更新（失败退轮询、定期回探恢复）。
      页内所有请求一律绝对路径（dsh-app://app 协议转发约定，见审计 D1 红线）。
      v19 加固对照 blueprint-b2lite-audit.md：B1 补 .bpc 承载层、B2 更新不重置镜头、
      B3/B4 错误语义对齐 studio、B5 共享 SSE 加回探、B6 resize 适配、B7 指针捕获、B8 内容签名去重。
@@ -11,7 +11,7 @@
      F2 输入框 keydown 判 IME 组合态；F4 下拉过滤非项目目录；F5 maxlength=60；F6 创建失败重建输入框。
      v23（12-21 writer，t5 加节点能力，契约=blueprint-b2lite-node-api.md）：顶栏「加节点」按钮 →
      页内表单（名字必填+关键信息可选多行；Enter 提交/Esc 取消/IME 守卫/失败重开预填）→
-     POST /studio/api/platform 最小请求 {项目,动作:'加节点',名字(+关键信息)}（类型缺省普通、
+     POST /bp-studio/api/platform 最小请求 {项目,动作:'加节点',名字(+关键信息)}（类型缺省普通、
      上一层缺省根、描述缺省=关键信息第一行）；成功后建后即读一次树（canvas:6637 先例），
      SSE 帧与 5s 轮询兜底复用既有链路（零新增架构层）；ok:false 的 message 原文落状态栏。
      v23 收尾时渲染回调仍是 no-op 占位（建项目/加节点走旁路 HTTP 写，不经画布编辑）。
@@ -78,7 +78,7 @@
      改读 body 后镜像非空，深浅双套 --at-* 随主题真正生效。顺修 t16-L1：文件头三件套版本
      口径陈旧（index.js 实为 v23=mod/ops2 静态路由、client.js 实为 v24=mod/nav 宿主导航）。
      本轮仅动 viewer.html（index/client 一行未动）。
-     v27（12-21 队长，t20 闸门取证 P0）：加节点表单加「模型/思考强度」下拉（目录 POST /studio/api/rpc
+     v27（12-21 队长，t20 闸门取证 P0）：加节点表单加「模型/思考强度」下拉（目录 POST /bp-studio/api/rpc
      {method:'llm.models'}，canvas 加节点.js:166-172 同款）；提交带 模型:{provider,model,reasoningEffort}
      （平台入口:670 设节点模型）；有 efforts 无默认档的模型必须显式选档（模型.js:26 闸门）。
      v28（12-21 队长，续 t20 P1）：顶栏「设档位」→ 页内表单（节点 / 模型 / 思考强度）→ POST 改节点
@@ -567,7 +567,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   async function loadTree(projectPath) {
     status('读树…');
     try {
-      var resp = await fetch('/studio/api/history?' + new URLSearchParams(
+      var resp = await fetch('/bp-studio/api/history?' + new URLSearchParams(
         { 项目: projectPath, 要: '树', 首屏: '1' }), { credentials: 'same-origin' });
       if (!resp.ok) { status('读树失败：HTTP ' + resp.status); return false; }
       var data;
@@ -653,7 +653,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   function ensureStream() {
     if (sse || sseRetryTimer) return;
     try {
-      sse = new EventSource('/studio/api/stream', { withCredentials: true });
+      sse = new EventSource('/bp-studio/api/stream', { withCredentials: true });
       sse.onopen = function () {
         stopSseRetry();
         stopPoll();
@@ -765,14 +765,14 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     if (projSel.value) loadTree(projSel.value); else loadProjects(true);
   });
 
-  /* 新建项目：调 studio 官方 POST /studio/api/project（iframe 同源带鉴权）。
+  /* 新建项目：调 studio 官方 POST /bp-studio/api/project（iframe 同源带鉴权）。
      名字经页内输入框收集（Electron 里 window.prompt 是哑的：不弹框、静默返回 null——已踩）。 */
   async function createProject(name) {
     name = String(name || '').trim();
     if (!name) return;
     status('正在创建项目…');
     try {
-      var resp = await fetch('/studio/api/project', { method: 'POST', credentials: 'same-origin',
+      var resp = await fetch('/bp-studio/api/project', { method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 名字: name }) });
       var data = null;
       try { data = await resp.json(); } catch (parseError) {}
@@ -831,7 +831,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   }
   document.getElementById('create').addEventListener('click', function () { showNameBox(); });
 
-  /* ── 加节点（t5，契约=blueprint-b2lite-node-api.md）：POST /studio/api/platform 最小请求 ──
+  /* ── 加节点（t5，契约=blueprint-b2lite-node-api.md）：POST /bp-studio/api/platform 最小请求 ──
      body = { 项目, 动作:'加节点', 名字 }（+可选 关键信息；类型缺省'普通'、上一层缺省根、
      描述缺省=关键信息第一行）。成功 200+{ok:true,value:{编号}}；失败 400+{ok:false,message}
      （B3/B4 同构：先 HTTP 层再语义层，message 原文落状态栏）。POST 成功后立即重读一次树
@@ -1030,7 +1030,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   });
 
   /* ════ v24 节点操作（契约=docs/blueprint-b2lite-ops-api.md）════
-     全部走 POST /studio/api/platform 同通道（canvas:6597-6598 先例）：200+{ok:true,value} /
+     全部走 POST /bp-studio/api/platform 同通道（canvas:6597-6598 先例）：200+{ok:true,value} /
      400+{ok:false,message}（平台入口:1137/:1194-1195）；每个写动作成功后建后即读 loadTree 一次
      （canvas:6635-6637 动作清单含 开始/暂停/标记/删节点/切版本/改方案/接入独立节点），
      SSE 帧 0.25-1.25s 后到走 B8 签名去重，SSE 不可用退 5s 轮询兜底——三条更新路径全部复用
@@ -1062,7 +1062,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   async function 平台操作(body) {
     if (!streamProject) return { ok: false, message: '还没有项目' };
     try {
-      var resp = await fetch('/studio/api/platform', { method: 'POST', credentials: 'same-origin',
+      var resp = await fetch('/bp-studio/api/platform', { method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.assign({ 项目: streamProject }, body)) });
       var data = null;
@@ -1071,11 +1071,11 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       return { ok: false, message: (data && data.message) || ('HTTP ' + resp.status) };
     } catch (error) { return { ok: false, message: (error && error.message) || String(error) }; }
   }
-  /* 平台读：GET /studio/api/platform?项目&…（版本表/加节点选项；canvas:6682-6688 平台读 同款） */
+  /* 平台读：GET /bp-studio/api/platform?项目&…（版本表/加节点选项；canvas:6682-6688 平台读 同款） */
   async function 平台读(query) {
     if (!streamProject) return { ok: false, message: '还没有项目' };
     try {
-      var resp = await fetch('/studio/api/platform?' + new URLSearchParams(Object.assign({ 项目: streamProject }, query || {})),
+      var resp = await fetch('/bp-studio/api/platform?' + new URLSearchParams(Object.assign({ 项目: streamProject }, query || {})),
         { credentials: 'same-origin', cache: 'no-store' });
       var data = null;
       try { data = await resp.json(); } catch (parseError) {}
@@ -1084,14 +1084,14 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     } catch (error) { return { ok: false, message: (error && error.message) || String(error) }; }
   }
 
-  /* ── v27 模型目录（t20 思考强度闸门 P0）：POST /studio/api/rpc {method:'llm.models'} ──
+  /* ── v27 模型目录（t20 思考强度闸门 P0）：POST /bp-studio/api/rpc {method:'llm.models'} ──
      canvas 加节点.js:166-172 同款；value = {groups:[{id,name,models:[{id,name,reasoning:{efforts,defaultEffort}}]}]}。
      失败返回 null（表单照常可用，只是只剩「跟项目」）。 */
   var 模型目录缓存 = null;
   async function 读模型目录() {
     if (模型目录缓存) return 模型目录缓存;
     try {
-      var resp = await fetch('/studio/api/rpc', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      var resp = await fetch('/bp-studio/api/rpc', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'llm.models', payload: {} }) });
       var data = null;
       try { data = await resp.json(); } catch (parseError) {}

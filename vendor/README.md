@@ -14,6 +14,8 @@ The upstream `@wbohui123/blueprint` bundle and `@wbohui123/blueprint-*` packages
 
 Local W18·F1 patch: `@wbohui123/blueprint-host/src/插件目录.js` resolves its bundle root from the vendored sibling `../../blueprint/` (checked via `existsSync(join(..., 'package.json'))`) instead of resolving an installed package.
 
-Local W19 patch: `@wbohui123/blueprint/register-preset.mjs` resolves its `@wbohui123` source rows with `createRequire(import.meta.url)` (vendored `node_modules`) instead of the profile's context. The four `blueprint-*` package directories also carry their upstream `package.json` (exports maps) and `README.md`. Apart from these two patches, vendored source files are byte-identical to 2.0.10.
+Local W19 patch: `@wbohui123/blueprint/register-preset.mjs` resolves its `@wbohui123` source rows with `createRequire(import.meta.url)` (vendored `node_modules`) instead of the profile's context. The four `blueprint-*` package directories also carry their upstream `package.json` (exports maps) and `README.md`.
+
+Local W20 patch: the vendored preset id is `blueprint-sidebar` (`blueprint/preset.yml`) and `blueprint-host/src/会话.js` uses `预设名 = 'blueprint-sidebar'`, so the upstream `blueprint` preset (when re-enabled) and our preset can coexist. Apart from these patches, vendored source files are byte-identical to 2.0.10.
 
 Snapshot date: 2026-12-22 (from the installed desktop profile). Upgrade by re-vendoring a fresh copy; upstream changes do not apply automatically.

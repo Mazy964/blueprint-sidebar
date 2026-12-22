@@ -5,7 +5,7 @@
    第一个节点。全部打开【既有 showNodeBox 表单】——主路=顶栏按钮代开 click()+DOM 补 #node-parent
    （零共享文件改动）；备选=BpvHost.加节点表单 接线（若队长收一行共享改动则模块自动优先直调）。
    候选砖滤 灰/队员/待删（上游 :6709/:7852 同款）；灰卡的『往方案里接』属方案审核模块域（v1 不做）。
-   外置类型 v1（设计 §④）：每次模块开表单做一次 GET /studio/api/platform?项目&加节点=1（同源
+   外置类型 v1（设计 §④）：每次模块开表单做一次 GET /bp-studio/api/platform?项目&加节点=1（同源
    credentials、no-store——**模块唯一新增网络**），value.外部们（就绪清单，键=executor）经硬编码
    executor→类型映射（claude_code→claude-code 等 7 项）给 #node-type 追加『外置·名』option；提交
    走表单自有 go()（类型原样 POST），服务端就绪闸兜底（平台入口:1121-1133，未就绪原文进状态栏）。
@@ -210,7 +210,7 @@
     if (!sel) return;
     try {
       var 问 = new URLSearchParams({ 项目: 项目, 加节点: '1' });
-      var resp = await fetch('/studio/api/platform?' + 问.toString(), { credentials: 'same-origin', cache: 'no-store' });
+      var resp = await fetch('/bp-studio/api/platform?' + 问.toString(), { credentials: 'same-origin', cache: 'no-store' });
       var data = null;
       try { data = await resp.json(); } catch (parseError) { }
       if (!data || !data.ok || !data.value) return;

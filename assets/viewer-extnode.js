@@ -1,14 +1,14 @@
 /* Blueprint viewer 页内模块·S 外置节点完整版（p6/extnode 分支 v1，2026-12-22 writer-ds2，t97）。
    契约 = docs/p6-extnode-design.md（t93 设计）。接 P2·J 外置 v1（assets/viewer-addplus.js 补 #node-type 外置 option）。
    就绪灯与模型/思考不在 ?加节点=1 的 外部们（ready-only {键,名字}）里：各由
-   GET /studio/api/subagents（就绪/检查/测试 + 目录 7 家）与 GET /studio/api/subagents/models?agent=<key> 喂。
+   GET /bp-studio/api/subagents（就绪/检查/测试 + 目录 7 家）与 GET /bp-studio/api/subagents/models?agent=<key> 喂。
    v1（纯新增 + viewer.html addNode 一处 外部模型 接线）：
-     1) 加节点表单（#node-box）出现时（document focusin / click → #node-type 存在）读一次 /studio/api/subagents
+     1) 加节点表单（#node-box）出现时（document focusin / click → #node-type 存在）读一次 /bp-studio/api/subagents
         （缓存）：在 类型 label 后插 #bpv-extnode-panel —— 7 家外部 agent 三盏灯（程序 ▣/▢ · 登录 ☑/☐ ·
         测试 ✓/·）+ 就绪 bool；无一就绪显「无外部 agent 就绪（去 Agent 管理装/登录/测试）」；#node-type
         里的外置 option 同时把三灯写进 textContent/title。
      2) 监听 #node-type change（另 focus/pointerdown 重装饰 option）：选中外置类型且 就绪 → 读
-        /studio/api/subagents/models?agent=<key>（缓存）→ 注入 #bpv-ext-model（模型）与
+        /bp-studio/api/subagents/models?agent=<key>（缓存）→ 注入 #bpv-ext-model（模型）与
         #bpv-ext-effort（思考强度，按模型 档们 / 目录 档们）；未就绪 / 读失败只显示提示、不出下拉。
      3) 提交：viewer.html addNode 的 body 构造里（仅类型不是 普通/专家 时）读 BpvExtNode.当前模型() →
         body.外部模型 = {model, effort}（唯一共享接线 1 处）。选空模型＝不发送；清掉类型＝不发送。
@@ -26,7 +26,7 @@
   }
   try {
     var VERSION = 1;
-    /* 目录兜底（子代理.js 目录来自 /studio/api/subagents 的 value.目录 — Agent管理目录 的 7 个外部项，
+    /* 目录兜底（子代理.js 目录来自 /bp-studio/api/subagents 的 value.目录 — Agent管理目录 的 7 个外部项，
        这里只作 value.目录 缺失时的名字/类型表；key=子代理内部键，类型=#node-type 的 option value）。 */
     var 默认目录 = [
       { key: 'codex', 名: 'Codex', 类型: 'codex' },
@@ -37,7 +37,7 @@
       { key: 'miniMaxCode', 名: 'MiniMax Code', 类型: 'minimax-code' },
       { key: 'grok', 名: 'Grok Build', 类型: 'grok' }
     ];
-    var 子 = null;              /* /studio/api/subagents 的 value（缓存） */
+    var 子 = null;              /* /bp-studio/api/subagents 的 value（缓存） */
     var 子读着 = false;
     var 子失败 = false;
     var 模型们 = {};             /* key → subagents/models value[key]（缓存） */
@@ -262,13 +262,13 @@
       填档();
     }
 
-    /* ── 读：/studio/api/subagents 与 /studio/api/subagents/models?agent=<key> ── */
+    /* ── 读：/bp-studio/api/subagents 与 /bp-studio/api/subagents/models?agent=<key> ── */
     async function 拉子() {
       if (子读着) return;
       子读着 = true; 子失败 = false;
       画面板();
       try {
-        var resp = await fetch('/studio/api/subagents', { credentials: 'same-origin', cache: 'no-store' });
+        var resp = await fetch('/bp-studio/api/subagents', { credentials: 'same-origin', cache: 'no-store' });
         var data = null; try { data = await resp.json(); } catch (e) { }
         if (!resp.ok || !data || data.ok !== true || !data.value) throw new Error((data && data.message) || ('HTTP ' + resp.status));
         子 = data.value;
@@ -284,7 +284,7 @@
       模型读着[key] = true; 模型错[key] = '';
       (async function () {
         try {
-          var url = '/studio/api/subagents/models?' + new URLSearchParams({ agent: key }).toString();
+          var url = '/bp-studio/api/subagents/models?' + new URLSearchParams({ agent: key }).toString();
           var resp = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
           var data = null; try { data = await resp.json(); } catch (e) { }
           if (!resp.ok || !data || data.ok !== true || !data.value) throw new Error((data && data.message) || ('HTTP ' + resp.status));

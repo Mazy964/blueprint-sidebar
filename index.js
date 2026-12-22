@@ -3,7 +3,7 @@
 //   /             → viewer.html（桩加载 canvas 包驱动 MirrorRender 的只读画布页）
 //   /canvas.js    → canvas 包 client.js 的服务副本（一行手术：把闭包里的 台树、排台树 暴露到 window.__BpView）
 //   /api/projects → 扫描 Blueprint 项目存储 roots 列出项目（?fresh=1 绕读缓存）
-// 数据接口照用 blueprint-studio 已挂的 /studio/api/*（同源带鉴权）。
+// 数据接口照用 blueprint-studio 已挂的 /bp-studio/api/*（同源带鉴权）。
 // v19 加固（对照 blueprint-b2lite-audit.md；架构基线 blueprint-b2lite-mandate.md，逻辑链不动）：
 //   A1 canvas 包解析挪进请求路径：失败不缓存、装好后自动恢复（成功仍缓存，省掉每请求 require.resolve）
 //   A2 项目扫描改 fs/promises 全异步 + 短 TTL 缓存：不再阻塞本 server 上承载的 SSE 长连接
@@ -24,7 +24,7 @@
 // 架构红线（保持不动）：prefix 挂载方式、手术锚点唯一性校验、canvas 包本体只读
 //   （手术只发生在内存副本、永不落盘）、bundleCache 生命周期=插件生命周期
 //   （canvas 包升级后重启 DSH 生效——设计取舍而非 bug，见审计 A5 注记）。
-// W18（12-22）：独立化——canvas 改读 vendor 相对路径；apply 里先自挂 vendored studio（/studio），
+// W18（12-22）：独立化——canvas 改读 vendor 相对路径；apply 里先自挂 vendored studio（/bp-studio），
 //   不再 require.resolve 已安装的上游包；inject 合并 studio 的 4 项。
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -98,9 +98,9 @@ async function projectList(logger, { fresh = false } = {}) {
 }
 
 export function apply(ctx) {
-  /* W18：studio 后端由 vendored 快照自挂（默认 /studio；profile 需禁用上游 blueprint-studio 防双挂）。 */
+  /* W18：studio 后端由 vendored 快照自挂；W20：挂 /bp-studio，与上游同名旧前缀分离，互不冲突。 */
   let studioDispose = null
-  try { studioDispose = studioApply(ctx, {}) } catch (e) { log(ctx.logger, 'studio 挂载失败：' + (e && e.message)) }
+  try { studioDispose = studioApply(ctx, { mount: '/bp-studio' }) } catch (e) { log(ctx.logger, 'studio 挂载失败：' + (e && e.message)) }
   /* W19：vendored blueprint preset 注册（agentPresets.register；async → .catch 记 log，不阻断 /blueprint-view）。 */
   try {
     Promise.resolve(presetApply(ctx)).catch(e => log(ctx.logger, 'preset 注册失败：' + (e && e.message)))

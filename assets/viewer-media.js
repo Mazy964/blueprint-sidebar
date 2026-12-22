@@ -1,8 +1,8 @@
 /* Blueprint 侧栏 viewer 页内模块·媒体页（P5·T，assets/viewer-media.js，window.BpvMedia v1，2026-12-22 writer-ds，t98）。
    契约 = docs/p6-media-design.md（t94）。
    入口：顶栏自注入 button#bpv-media-entry「媒体」（#status 之前）→ dialog#bpv-media-dialog。
-   v1 两页签（只读）：大师 GET /studio/api/masters → value.大师们；技能 GET /studio/api/skills[?项目=]
-     → 行们；点一行 GET /studio/api/skills/body?名&文件[&项目] → 文 放 <pre>。
+   v1 两页签（只读）：大师 GET /bp-studio/api/masters → value.大师们；技能 GET /bp-studio/api/skills[?项目=]
+     → 行们；点一行 GET /bp-studio/api/skills/body?名&文件[&项目] → 文 放 <pre>。
    不做（设计 §6）：软件/子代理/API 三页；全部写；来源标（设计未要求）；轮询（零定时器）。
    读通道 = 模块自有同源 fetch（credentials same-origin, cache no-store）；BpvHost 只读 getProject/status。
    资源：1 style + 1 顶栏钮 + dialog 元素级监听（close→remove 回收）；0 定时器/轮询/长连接/观察器。
@@ -20,7 +20,7 @@
   }
 
   var VERSION = 1;
-  var 端点 = { 大师: '/studio/api/masters', 技能: '/studio/api/skills', 正文: '/studio/api/skills/body' };
+  var 端点 = { 大师: '/bp-studio/api/masters', 技能: '/bp-studio/api/skills', 正文: '/bp-studio/api/skills/body' };
   var dlg = null;       /* dialog#bpv-media-dialog */
   var els = null;       /* 当前 dialog 元素引用 */
   var 当前页 = 'master';  /* 'master' | 'skills' */

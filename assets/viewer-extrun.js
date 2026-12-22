@@ -4,7 +4,7 @@
    入口：顶栏 button#bpv-extrun-entry「外部 run」→ dialog#bpv-extrun-dialog。
      无外部节点 → 空态 [data-extrun="empty"]（不发请求）；
      有 → select#bpv-extrun-node + 五块只读（data-extrun=status/task/result/artifacts/steps）+ 旧轮次 details。
-   数据：唯一网络 = 同源 GET /studio/api/external-run?项目=<getProject()>&id=<node.号>&视图=工作
+   数据：唯一网络 = 同源 GET /bp-studio/api/external-run?项目=<getProject()>&id=<node.号>&视图=工作
         （credentials:'same-origin', cache:'no-store'；只 GET，无 POST、无 BpvHost.平台操作、无 localStorage）。
         响应 HTTP 200 {ok:true,value}|{ok:false,message}（错也 200，先看 data.ok）。
    刷新：只在对话框打开期间一条 setTimeout 链（在跑/收尾→3000ms，其余→10000ms）；关框/切项目/离开即清；
@@ -408,7 +408,7 @@
     S.在途 = true;
     var 序 = ++S.序, 编号 = S.编号, 项目 = S.项目;
     定消息('正在读取外部 run…', false);
-    var url = '/studio/api/external-run?' + new URLSearchParams({ 项目: 项目, id: 编号, 视图: '工作' }).toString();
+    var url = '/bp-studio/api/external-run?' + new URLSearchParams({ 项目: 项目, id: 编号, 视图: '工作' }).toString();
     fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (resp) {
       if (序 !== S.序 || !S.开) return null;
       if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : '?'));
