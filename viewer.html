@@ -575,6 +575,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       if (data && data.ok === false) { status('读树失败：' + (data.message || '未知错误')); return false; }
       var raw = 树Of(data);
       if (!raw) { status('树数据形状不认识'); return false; }
+      if (projectPath !== streamProject) return false; /* W11·P0：迟到响应（已切走的项目）丢弃，不盖当前画面 */
       return renderTree(raw, projectPath, baseName(projectPath));
     } catch (error) { status('读树出错：' + (error && error.message || error)); return false; }
   }
@@ -1102,27 +1103,33 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   /* ── 启停（ops-api §2.1）：POST {动作: 开始|暂停, 编号}。渲染层 action 枚举 start/stop→
      POST 动作名映射（canvas:6646）；『开始』自动区分开工/继续（启停:122-124 跑过?继续话:开工话）。
      busy 防抖：project|编号 去重（canvas:6644-6648 pendingOperations 同款）。 ── */
-  async function operate(number, action) {
-    if (!streamProject) { status('还没有项目', 'warn'); return false; }
-    var key = streamProject + '|' + number;
+  async function operate(number, action, skipRead) {
+    var 项目 = streamProject; /* W11·P0：点击时项目快照；await 后不拿别项目的 streamProject */
+    if (!项目) { status('还没有项目', 'warn'); return false; }
+    var key = 项目 + '|' + number;
     if (busyOps[key]) return false;
     busyOps[key] = true; 刷新操作钮();
     status('正在' + (action === 'stop' ? '暂停' : '开始') + ' ' + number + '…', 'running');
     var 果 = await 平台操作({ 动作: action === 'stop' ? '暂停' : '开始', 编号: number });
     delete busyOps[key]; 刷新操作钮();
     if (!果.ok) { status(果.message, 'error'); return false; }
-    var 读好了 = await loadTree(streamProject);
-    if (读好了) status('已' + (action === 'stop' ? '暂停' : '开始') + '：' + number, 'success');
+    if (项目 !== streamProject) return true; /* 切走：不重读、不写旧项目成功状态 */
+    if (!skipRead) {
+      var 读好了 = await loadTree(项目);
+      if (读好了) status('已' + (action === 'stop' ? '暂停' : '开始') + '：' + number, 'success');
+    }
     return true;
   }
   /* ── 标记（ops-api §2.3）：{动作:标记, 编号, 循环:true} 无→黄→红→无三态循环（内核节点:895-899）。
      只改颜色：不改状态、不叫醒节点、不进收件箱。回值 标记 0/1/2。 ── */
   async function 标记节点(number) {
+    var 项目 = streamProject; /* W11·P0：点击时项目快照 */
     status('正在标记 ' + number + '…', 'running');
     var 果 = await 平台操作({ 动作: '标记', 编号: number, 循环: true });
     if (!果.ok) { status(果.message, 'error'); return; }
     var 档 = 果.value && 果.value.标记;
-    var 读好了 = await loadTree(streamProject);
+    if (项目 !== streamProject) return; /* 切走：不重读、不写旧项目状态 */
+    var 读好了 = await loadTree(项目);
     if (读好了) status('已标记 ' + number + '：' + (档 === 1 ? '黄色' : 档 === 2 ? '红色' : '无标记'), 'success');
   }
   /* ── 顶部条带（ops-api §2.2）：stop all 带 onKill / start all 带 onStart（canvas:640/:653）。
@@ -1130,20 +1137,26 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
   async function 全部暂停() {
     var 们 = ((currentTree && currentTree.nodes) || []).filter(function (n) { return n.状态 === '在做'; });
     if (!们.length) { status('没有在跑的节点', 'warn'); return; }
+    var 项目 = streamProject; /* W11·P0：快照点击时项目 */
     status('正在暂停 ' + 们.length + ' 个在跑的节点…', 'running');
-    var 果们 = await Promise.all(们.map(function (n) { return operate(String(n.号), 'stop'); }));
+    var 果们 = await Promise.all(们.map(function (n) { return operate(String(n.号), 'stop', true); })); /* F3：批量 skipRead */
+    if (项目 !== streamProject) return; /* 切走：不重读、不写旧项目状态 */
+    var 读好了 = await loadTree(项目); /* F3：全批只读树一次 */
     var 成 = 果们.filter(Boolean).length;
-    status(成 + '/' + 们.length + ' 个节点已发暂停', 成 === 们.length ? 'success' : 'warn');
+    if (读好了) status(成 + '/' + 们.length + ' 个节点已发暂停', 成 === 们.length ? 'success' : 'warn');
   }
   async function 全部开始() {
     var 们 = ((currentTree && currentTree.nodes) || []).filter(function (n) {
       return !n.灰 && (n.状态 === '没开始' || n.状态 === '停了');
     });
     if (!们.length) { status('没有停着的节点', 'warn'); return; }
+    var 项目 = streamProject; /* W11·P0：快照点击时项目 */
     status('正在开始 ' + 们.length + ' 个停着的节点…', 'running');
-    var 果们 = await Promise.all(们.map(function (n) { return operate(String(n.号), 'start'); }));
+    var 果们 = await Promise.all(们.map(function (n) { return operate(String(n.号), 'start', true); })); /* F3：批量 skipRead */
+    if (项目 !== streamProject) return; /* 切走：不重读、不写旧项目状态 */
+    var 读好了 = await loadTree(项目); /* F3：全批只读树一次 */
     var 成 = 果们.filter(Boolean).length;
-    status(成 + '/' + 们.length + ' 个节点已发开始', 成 === 们.length ? 'success' : 'warn');
+    if (读好了) status(成 + '/' + 们.length + ' 个节点已发开始', 成 === 们.length ? 'success' : 'warn');
   }
 
   /* ── 删除（ops-api §2.4）：删节点预览 → DOM 确认框 → 删节点（连坐整片、默认入回收站可恢复，
@@ -1435,6 +1448,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
      blueprint-layout/client.js:11141 同款用法）。postMessage 单向无回执——文案用中性口径
      『已请求打开对话 N0』，不写『已打开』。外部节点（codex 等）官方只选中不导航——同样只选中。 ── */
   async function 选节点(id) {
+    var 项目 = streamProject; /* W11·P0：点击时项目快照 */
     var node = 找节点(id);
     if (!node) return;
     if (node.灰) { /* 方案灰卡：官方开方案编辑面板（canvas:7718），viewer 无该面板——只给说明 */
@@ -1460,10 +1474,11 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       status('请求打开对话失败：' + ((error && error.message) || error), 'error');
       return;
     }
+    if (项目 !== streamProject) return; /* W11·P0：切走只弃重读/状态；上面的 postMessage 导航照发 */
     if (刚开对话) {
       /* v26（M2 §4.2 H1）：开对话建后即读——node.会话 即刻进 currentTree（band 换成会话锚点、
          启停钮 data-session 就位），不等 0.25–1.25s 的树推；先导航后读，读树不阻塞导航；B8 去重兜底。 */
-      var 读好了 = await loadTree(streamProject);
+      var 读好了 = await loadTree(项目);
       if (读好了) status('已请求打开对话 ' + node.号, 'success');
     } else status('已请求打开对话 ' + node.号, 'success');
   }
@@ -1543,6 +1558,7 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
     try { dlg.showModal(); (候选们.length ? 话area : 取消).focus(); } catch (error) { dlg.remove(); }
   }
   async function 说话提交(节sel, 话area, 说钮, dlg) {
+    var 项目 = streamProject; /* W11·P0：提交时项目快照 */
     if (说钮.disabled) return;
     var 号 = 节sel.value || '';
     if (!号) { status('要选一个节点', 'warn'); return; }
@@ -1561,7 +1577,8 @@ function status(text, tone) { /* v24：tone（running/success/warn/error）→ �
       try { window.parent.postMessage({ source: 'blueprint-view', type: 'open-session', session: String(会话) }, location.origin); }
       catch (error) { /* 导航失败不吞『话说成了』的事实 */ }
     }
-    var 读好了 = await loadTree(streamProject); /* 成功即刻重读：状态翻在做、缩略随后随树推 */
+    if (项目 !== streamProject) return; /* W11·P0：切走只弃重读/状态；dlg.close+导航已在上方照做 */
+    var 读好了 = await loadTree(项目); /* 成功即刻重读：状态翻在做、缩略随后随树推 */
     if (读好了) status('已对 ' + 号 + ' 说' + (会话 ? '（已请求打开对话）' : ''), 'success');
   }
   document.getElementById('say').addEventListener('click', function () {
