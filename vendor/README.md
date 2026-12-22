@@ -1,6 +1,6 @@
 # Blueprint vendor snapshot
 
-This directory is a pinned, offline snapshot of the Blueprint 2.0.10 runtime needed by the Blueprint Sidebar plugin.
+This directory is a pinned, offline snapshot of the Blueprint 2.0.10 runtime needed by the Blueprint Sidebar plugin. The `@wbohui123` packages live under `node_modules/`, so bare imports from the built-in bundle plugin code resolve locally (W18·F2).
 
 - `@wbohui123/blueprint-canvas/client.js` — snapshot of @wbohui123/blueprint-canvas 2.0.10 (client.js only).
 - `@wbohui123/blueprint-studio/src/**`, `viewer/界面语言.js`, `viewer/英文.json`, `单价.json` — snapshot of @wbohui123/blueprint-studio 2.0.10. The two viewer files are runtime imports of `src/界面语言.js`; `单价.json` is read by studio for model pricing.

@@ -30,13 +30,13 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { apply as studioApply, inject as studioInject } from './vendor/@wbohui123/blueprint-studio/src/index.js'
+import { apply as studioApply, inject as studioInject } from './vendor/node_modules/@wbohui123/blueprint-studio/src/index.js'
 
 export const name = 'blueprint-sidebar-entry'
 export const inject = ['webServer', ...studioInject.filter(x => x !== 'webServer')]
 
 // W18·独立化：canvas 读随仓 vendor 快照（不再 require.resolve 已安装的 @wbohui123 包）。
-const canvasClientPath = fileURLToPath(new URL('./vendor/@wbohui123/blueprint-canvas/client.js', import.meta.url))
+const canvasClientPath = fileURLToPath(new URL('./vendor/node_modules/@wbohui123/blueprint-canvas/client.js', import.meta.url))
 
 // 手术后的内存副本：插件生命周期内常驻（见文件头『架构红线』注记）。
 let bundleCache = null
